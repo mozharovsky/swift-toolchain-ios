@@ -1,10 +1,11 @@
 # Building the compiler libraries
 
 The producer uses CMake and Ninja. Source identities and archive SHA-256 values come from
-`Toolchain.lock.json`. The generated program target is wasm32 WASI Preview 1. The compiler itself
-runs on an arm64 iOS device or Apple silicon simulator with the deployment version recorded in the
-lock file. The source lock keeps the device triple as the base identity. Simulator builds append
-`-simulator` and select the iPhone Simulator SDK.
+`Toolchain.lock.json`. The generated program target is wasm32 WASI Preview 1. The LLVM profile
+also builds the AArch64 backend. A compile for an arm64 iOS target writes a Mach-O object. The
+compiler itself runs on an arm64 iOS device or Apple silicon simulator with the deployment version
+recorded in the lock file. The source lock keeps the device triple as the base identity. Simulator
+builds append `-simulator` and select the iPhone Simulator SDK.
 
 ## Bounded repository checks
 
@@ -130,6 +131,29 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
 
 An `llc` from the unpatched revision fails this check for the signed multiplication. Configuring
 the repository with `TOOLCHAIN_TEST_LLC` also registers the check as a CTest target.
+
+## arm64 object check
+
+This check runs the packaged simulator compiler in an iOS Simulator. It compiles
+`Tests/CodegenTests/Counter.swift` for `arm64-apple-ios26.0` with the bootstrap release's standard
+library modules and an empty SDK directory. The object must be an arm64 iOS object that defines the
+fixture's symbols. Its code must equal the code that the bootstrap release writes for the same
+arguments. Set `TOOLCHAIN_ARTIFACT_OUTPUT` to a packaging output and `TOOLCHAIN_TEST_SIMULATOR` to
+the identifier of a booted simulator.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/arm64-object-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/Arm64Objects.cmake
+```
+
+A compiler built without the AArch64 backend fails this check. Configuring the repository with
+`TOOLCHAIN_TEST_FRAMEWORKS`, `TOOLCHAIN_TEST_SIMULATOR`, and `TOOLCHAIN_BOOTSTRAP_ROOT` also
+registers the check as a CTest target. A passing check is simulator evidence. It does not establish
+execution on a device.
 
 ## Evidence boundaries
 

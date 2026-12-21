@@ -1,10 +1,12 @@
 # swift-toolchain-ios
 
-Experimental Swift toolchain builds that run on iOS and produce WebAssembly.
+This repository builds an experimental Swift toolchain that runs on iOS and produces WebAssembly and
+arm64 objects.
 
 The intended compiler runs natively inside an arm64 iOS application. Its frontend and LLVM backend
 produce `wasm32-unknown-wasip1` code, which LLD links against the open Swift SDK for WebAssembly.
-The application that embeds the compiler supplies its own execution environment.
+The AArch64 backend also writes arm64 Mach-O objects for iOS targets. The application that embeds
+the compiler supplies the modules for that target and its own execution environment.
 
 The repository contains a native C ABI bridge, pinned CMake build recipes, and tested maintenance
 tools. Compiler production is an explicit operation. There is no published compiler artifact release

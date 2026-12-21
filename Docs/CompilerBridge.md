@@ -7,6 +7,9 @@ linker, completion, or annotation. The real backend uses Swift's `performFronten
 annotation type-checks with a compiler instance and Swift's source entity walker, then runs Swift's
 mandatory SIL diagnostic passes. It does not implement a replacement Swift parser or interpreter.
 
+The frontend writes a WebAssembly object for the WASI target and a Mach-O object for an arm64 Apple
+target, such as `arm64-apple-ios26.0`. The linker entry point links only WebAssembly programs.
+
 Version 2 adds semantic completion, and version 3 adds semantic annotation. The earlier operations
 and their result layout are unchanged.
 

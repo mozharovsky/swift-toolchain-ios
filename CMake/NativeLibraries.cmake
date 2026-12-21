@@ -48,6 +48,12 @@ set(TOOLCHAIN_NATIVE_LIBRARIES
   LLVMWebAssemblyUtils
   LLVMWebAssemblyDesc
   LLVMWebAssemblyInfo
+  LLVMAArch64CodeGen
+  LLVMAArch64AsmParser
+  LLVMAArch64Disassembler
+  LLVMAArch64Desc
+  LLVMAArch64Info
+  LLVMAArch64Utils
   LLVMLTO
   LLVMExtensions
   LLVMRemoteCachingService
