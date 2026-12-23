@@ -1,8 +1,7 @@
 /// Casts `Int` to the metatype of a protocol that permits noncopyable types.
 ///
 /// The existential metatype check compiles every function in this file. An unpatched compiler
-/// crashes
-/// on each cast.
+/// crashes on each cast.
 public func hashableType() -> (any Hashable.Type)? {
     Int.self as? any Hashable.Type
 }
@@ -28,8 +27,7 @@ public func specializedType() -> (any Hashable.Type)? {
 // fails only in a compiler with internal assertions, so it cannot check a release build.
 
 /// A protocol outside the standard library that permits noncopyable types. The check names the
-/// module
-/// so that `Copyable` comes before this protocol in the existential type.
+/// module so that `Copyable` comes before this protocol in the existential type.
 public protocol Tagged: ~Copyable {
     /// The requirement that keeps the conformance in use until code generation.
     static var tag: Int { get }
