@@ -155,6 +155,23 @@ A compiler built without the AArch64 backend fails this check. Configuring the r
 registers the check as a CTest target. A passing check is simulator evidence. It does not establish
 execution on a device.
 
+## Annotation location check
+
+This check annotates `Tests/AnnotationTests/Expansions.swift` with the packaged simulator compiler.
+Two properties in the file have a macro that copies them, and the compiler reports a warning in
+each property and in each copy. The check compares the offsets of all four warnings with their
+places in the file. It uses the inputs of the arm64 object check, and the same configuration
+registers it with CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/annotation-location-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/AnnotationLocations.cmake
+```
+
 ## Foundation macro target check
 
 This check compiles the patched Foundation macros for the build machine and expands `#Predicate` and

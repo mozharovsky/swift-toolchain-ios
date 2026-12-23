@@ -1,6 +1,7 @@
 #include "CompilerBackend.h"
 #include "SemanticSupport.h"
 #include "SwiftCompilerBridge.h"
+#include "swift/AST/Attr.h"
 #include "swift/AST/DiagnosticConsumer.h"
 #include "swift/AST/DiagnosticEngine.h"
 #include "swift/AST/Module.h"
@@ -18,6 +19,7 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
+#include <algorithm>
 #include <chrono>
 #include <memory>
 #include <optional>
@@ -62,6 +64,64 @@ public:
     diagnostics.push_back({error, std::move(text), info.Loc});
   }
 };
+
+/// Finds the place in the primary file at which a build reports a diagnostic.
+///
+/// A macro can name the file and the line of its use with a #sourceLocation directive. A build then
+/// reports a diagnostic after the directive at that line, although the code lies in the expansion.
+///
+/// \param sourceManager The compiler instance's source manager.
+/// \param location The diagnostic's location, which may be invalid.
+/// \param buffer The primary file's buffer.
+/// \returns The UTF-8 byte offset, or std::nullopt if the build names no place in the primary file.
+/// A column of an expansion that the line does not have becomes the end of the line.
+std::optional<unsigned> reportedOffset(const swift::SourceManager &sourceManager,
+                                       swift::SourceLoc location, unsigned buffer) {
+  if (location.isInvalid()) {
+    return std::nullopt;
+  }
+  if (sourceManager.findBufferContainingLoc(location) == buffer) {
+    return sourceManager.getLocOffsetInBuffer(location, buffer);
+  }
+  if (!sourceManager.isLocInVirtualFile(location) ||
+      sourceManager.getDisplayNameForLoc(location) !=
+          sourceManager.getIdentifierForBuffer(buffer)) {
+    return std::nullopt;
+  }
+  const auto [line, column] = sourceManager.getPresumedLineAndColumnForLoc(location);
+  const auto start = sourceManager.resolveFromLineCol(buffer, line, 1);
+  const auto end = sourceManager.resolveOffsetForEndOfLine(buffer, line);
+  if (!start || !end) {
+    return std::nullopt;
+  }
+  return std::min(*start + column - 1, *end);
+}
+
+/// Finds the macro in the primary file whose expansion contains a location.
+///
+/// An expansion can use macros itself, so the search continues until it reaches the primary file.
+///
+/// \param sourceManager The compiler instance's source manager.
+/// \param location The diagnostic's location, which may be invalid.
+/// \param buffer The primary file's buffer.
+/// \returns The UTF-8 byte offset of the attribute or of the macro expression, or std::nullopt if
+/// the location is in no expansion of the primary file.
+std::optional<unsigned> macroOffset(const swift::SourceManager &sourceManager,
+                                    swift::SourceLoc location, unsigned buffer) {
+  while (location.isValid()) {
+    const unsigned current = sourceManager.findBufferContainingLoc(location);
+    if (current == buffer) {
+      return sourceManager.getLocOffsetInBuffer(location, buffer);
+    }
+    const swift::GeneratedSourceInfo *info = sourceManager.getGeneratedSourceInfo(current);
+    if (!info) {
+      return std::nullopt;
+    }
+    location = info->attachedMacroCustomAttr ? info->attachedMacroCustomAttr->AtLoc
+                                             : info->originalSourceRange.getStart();
+  }
+  return std::nullopt;
+}
 
 /// Whether a reference's text starts like an identifier, which excludes operators and brackets.
 ///
@@ -258,10 +318,10 @@ swift_toolchain::runAnnotation(const swift_toolchain::AnnotationRequest &request
         json.object([&] {
           json.attribute("severity", diagnostic.error ? "error" : "warning");
           json.attribute("message", diagnostic.message);
-          if (diagnostic.location.isValid() &&
-              sourceManager.findBufferContainingLoc(diagnostic.location) == bufferID) {
-            json.attribute("offset", static_cast<int64_t>(sourceManager.getLocOffsetInBuffer(
-                                         diagnostic.location, bufferID)));
+          if (const auto offset = reportedOffset(sourceManager, diagnostic.location, bufferID)) {
+            json.attribute("offset", static_cast<int64_t>(*offset));
+          } else if (const auto macro = macroOffset(sourceManager, diagnostic.location, bufferID)) {
+            json.attribute("macroOffset", static_cast<int64_t>(*macro));
           }
         });
       }
