@@ -218,10 +218,11 @@ recovery, shared serialization, and sticky invalidation. Its completion checks c
 validation, cancellation before and during a run, the reset, and the poisoned session. Its
 annotation checks cover request validation, forwarding, cancellation shared with completion, and
 the poisoned session. The [annotation location check](Building.md#annotation-location-check) covers
-the offsets of diagnostics with the real compiler. A separate target checks the completion ranking without a compiler.
-`TOOLCHAIN_ENABLE_SANITIZERS` defaults to `OFF`. Setting it to `ON` instruments the bridge and bundled-plugin host tests with ASan and UBSan.
-`mise run native-check` enables this option. The test backend does not compile or interpret Swift.
-Its results are not compiler execution or physical-device evidence.
+the offsets of diagnostics with the real compiler. A separate target checks the completion ranking
+without a compiler. `TOOLCHAIN_ENABLE_SANITIZERS` defaults to `OFF`. Setting it to `ON` instruments
+the bridge and bundled-plugin host tests with ASan and UBSan. `mise run native-check` enables this
+option. The test backend does not compile or interpret Swift. Its results are not compiler execution
+or physical-device evidence.
 
 The bundled-plugin tests exercise canonical paths and owned return buffers. They also change an
 alias after validation and verify that the returned path still opens the original bundled file.
