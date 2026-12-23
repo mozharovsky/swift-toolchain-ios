@@ -64,23 +64,9 @@ execute_process(COMMAND xcrun --sdk "${TOOLCHAIN_APPLE_SDK}" clang++ -std=c++17 
   -c "${TOOLCHAIN_REPOSITORY_ROOT}/Sources/MacroBridge/MacroEntry.cpp"
   -o "${TOOLCHAIN_MACRO_OUTPUT}/MacroEntry.o" COMMAND_ERROR_IS_FATAL ANY)
 
-# swift-foundation builds its macros in the Swift 5 language mode with these upcoming features, so
-# its upstream warnings stay warnings. The library definition omits the executable entry point, as
-# in the plugin that Swift's Linux toolchains install.
-set(foundation_language -swift-version 5 -D FOUNDATION_MACROS_LIBRARY
-  -enable-experimental-feature AccessLevelOnImport -enable-experimental-feature StrictConcurrency
-  -enable-upcoming-feature InferSendableFromCaptures
-  -enable-upcoming-feature MemberImportVisibility)
 # Packaging ships these copies with the build support, so desktop tools compile the same sources.
 toolchain_foundation_macro_sources(foundation_sources)
-foreach(source IN LISTS foundation_sources)
-  get_filename_component(filename "${source}" NAME)
-  configure_file("${TOOLCHAIN_FOUNDATION_SOURCE}/Sources/FoundationMacros/${filename}"
-    "${TOOLCHAIN_MACRO_OUTPUT}/${source}" COPYONLY)
-endforeach()
-execute_process(COMMAND patch -p1 --forward --fuzz=0 --input
-  "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/PredicateStringComparisons.patch"
-  WORKING_DIRECTORY "${TOOLCHAIN_MACRO_OUTPUT}/Source/FoundationMacros" COMMAND_ERROR_IS_FATAL ANY)
+toolchain_copy_foundation_macros("${TOOLCHAIN_MACRO_OUTPUT}" ${foundation_sources})
 
 foreach(name SwiftLibraryPluginProvider SwiftInProcPluginServer ObservationMacros SwiftMacros
     FoundationMacros)
@@ -98,7 +84,7 @@ foreach(name SwiftLibraryPluginProvider SwiftInProcPluginServer ObservationMacro
       "${TOOLCHAIN_MACRO_OUTPUT}/MacroEntry.o")
   elseif(name STREQUAL "FoundationMacros")
     list(TRANSFORM foundation_sources PREPEND "${TOOLCHAIN_MACRO_OUTPUT}/" OUTPUT_VARIABLE sources)
-    set(language ${foundation_language})
+    set(language ${TOOLCHAIN_FOUNDATION_MACRO_LANGUAGE})
   else()
     file(GLOB sources "${TOOLCHAIN_SWIFT_SOURCE}/lib/Macros/Sources/${name}/*.swift")
   endif()
@@ -115,9 +101,9 @@ file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Sources/MacroBridge/MacroEntry.cpp" ad
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Sources/MacroBridge/MacroEntry.h" adapter_header)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/CMake/BuildMacros.cmake" recipe)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/CMake/FoundationMacros.cmake" foundation_recipe)
-file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/PredicateStringComparisons.patch" predicate_patch)
+toolchain_foundation_macro_patch_digests(foundation_patches)
 string(SHA256 macro_identity
-  "${TOOLCHAIN_NATIVE_RECEIPT_SHA256}${macro_patch}${bundled_macro_patch}${adapter}${adapter_header}${recipe}${foundation_recipe}${predicate_patch}")
+  "${TOOLCHAIN_NATIVE_RECEIPT_SHA256}${macro_patch}${bundled_macro_patch}${adapter}${adapter_header}${recipe}${foundation_recipe}${foundation_patches}")
 set(macro_files lib_CompilerSwiftLibraryPluginProvider.dylib libSwiftInProcPluginServer.dylib
   libObservationMacros.dylib libSwiftMacros.dylib libFoundationMacros.dylib ${foundation_sources})
 toolchain_record_cache("${TOOLCHAIN_MACRO_OUTPUT}/MacroArtifacts.json"

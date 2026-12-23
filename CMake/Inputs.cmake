@@ -54,6 +54,8 @@ file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/AppleFileSystemMetadata.patch"
   TOOLCHAIN_METADATA_PATCH_SHA256)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/RestrictedSwiftNativeProfile.patch"
   TOOLCHAIN_RESTRICTED_SWIFT_PATCH_SHA256)
+file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/TupleArgumentLabels.patch"
+  TOOLCHAIN_TUPLE_LABELS_PATCH_SHA256)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/RestrictedLLVMNativeProfile.patch"
   TOOLCHAIN_RESTRICTED_LLVM_PATCH_SHA256)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/WebAssemblyMultiDefStackify.patch"
@@ -83,6 +85,7 @@ foreach(index RANGE ${TOOLCHAIN_LAST_SOURCE})
   set(identity "${name}-${revision}")
   if(name STREQUAL "swift")
     string(APPEND identity "-${TOOLCHAIN_PATCH_SHA256}-${TOOLCHAIN_RESTRICTED_SWIFT_PATCH_SHA256}")
+    string(APPEND identity "-${TOOLCHAIN_TUPLE_LABELS_PATCH_SHA256}")
   elseif(name STREQUAL "llvm-project")
     string(APPEND identity "-${TOOLCHAIN_METADATA_PATCH_SHA256}-${TOOLCHAIN_RESTRICTED_LLVM_PATCH_SHA256}")
     string(APPEND identity "-${TOOLCHAIN_STACKIFY_PATCH_SHA256}")

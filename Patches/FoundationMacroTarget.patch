@@ -1,0 +1,179 @@
+--- a/PredicateMacro.swift
++++ b/PredicateMacro.swift
+@@ -13,6 +13,7 @@
+ import SwiftSyntax
+ import SwiftSyntaxMacros
+ internal import SwiftDiagnostics
++internal import SwiftIfConfig
+ internal import SwiftSyntaxBuilder
+ 
+ // A list of all functions supported by Predicate/Expression itself, any other functions called will be diagnosed as an error
+@@ -31,11 +32,11 @@
+     FunctionStructure("max", arguments: []),
+ ]
+ 
+-private var knownSupportedFunctions: Set<FunctionStructure> {
++private func knownSupportedFunctions(in module: FoundationModule) -> Set<FunctionStructure> {
+     var result = _knownSupportedFunctions
+-    #if FOUNDATION_FRAMEWORK
+-    result.insert(FunctionStructure("evaluate", arguments: [.pack(labeled: nil)]))
+-    #endif
++    if module == .foundation {
++        result.insert(FunctionStructure("evaluate", arguments: [.pack(labeled: nil)]))
++    }
+     result.insert(FunctionStructure("localizedStandardContains", arguments: [.unlabeled]))
+     result.insert(FunctionStructure("localizedCompare", arguments: [.unlabeled]))
+     result.insert(FunctionStructure("caseInsensitiveCompare", arguments: [.unlabeled]))
+@@ -51,13 +52,11 @@
+     "caseInsensitiveCompare",
+ ]
+ 
+-private func builderQualifier(for function: String) -> String {
+-    #if !FOUNDATION_FRAMEWORK
+-    if libraryStringComparisons.contains(function) {
++private func builderQualifier(for function: String, in module: FoundationModule) -> String {
++    if module == .foundationEssentials, libraryStringComparisons.contains(function) {
+         return ""
+     }
+-    #endif
+-    return "\(moduleName())::"
++    return "\(module.rawValue)::"
+ }
+ 
+ private let _supportedFunctionSuggestions: [FunctionStructure : FunctionStructure] = [
+@@ -213,8 +212,8 @@
+     }
+ }
+ 
+-private func _knownMatchingFunction(_ structure: FunctionStructure) -> FunctionStructure? {
+-    knownSupportedFunctions.first {
++private func _knownMatchingFunction(_ structure: FunctionStructure, in module: FoundationModule) -> FunctionStructure? {
++    knownSupportedFunctions(in: module).first {
+         $0.matches(structure)
+     }
+ }
+@@ -384,10 +383,10 @@
+ }
+ 
+ extension ClosureParameterListSyntax {
+-    fileprivate var withVariableWrappedTypes: Self {
++    fileprivate func withVariableWrappedTypes(in module: FoundationModule) -> Self {
+         return Self(self.map {
+             if let type = $0.type {
+-                $0.with(\.type, "PredicateExpressions.\(raw: moduleName())::Variable<\(type)>")
++                $0.with(\.type, "PredicateExpressions.\(raw: module.rawValue)::Variable<\(type)>")
+             } else {
+                 $0
+             }
+@@ -432,11 +431,17 @@
+     var diagnostics: [Diagnostic] = []
+     var success: Bool { diagnostics.isEmpty }
+     let kind: ExpansionKind
++    let module: FoundationModule
+     
+-    init(kind: ExpansionKind) {
++    init(kind: ExpansionKind, module: FoundationModule) {
+         self.kind = kind
++        self.module = module
+     }
+     
++    private func moduleName() -> String {
++        module.rawValue
++    }
++    
+     private func diagnose(node: SyntaxProtocol, message: PredicateExpansionDiagnostic, fixIts: [FixIt] = []) {
+         diagnostics.append(.init(node: Syntax(node), message: message, fixIts: fixIts))
+     }
+@@ -764,7 +769,7 @@
+             return FunctionStructure.Argument(label: $0.label?.text, kind: isClosure ? .closure : .standard)
+         }
+         let structure = FunctionStructure(name.text, arguments: args, trailingClosure: trailingClosure != nil)
+-        guard let knownFunc = _knownMatchingFunction(structure) else {
++        guard let knownFunc = _knownMatchingFunction(structure, in: module) else {
+             let diagnostic = PredicateExpansionDiagnostic("The \(structure.signature) function is not supported in this \(kind.keyword)")
+             var fixIts = [FixIt]()
+             if let functionCallExpr,
+@@ -810,13 +815,13 @@
+             // Don't indent, because closures already get indented
+             let closureArg = makeArgument(label: nil, ExprSyntax(closure), shouldIndent: false)
+             return """
+-             \(raw: indent)PredicateExpressions.\(raw: builderQualifier(for: name.text))build_\(name.with(\.leadingTrivia, []).with(\.trailingTrivia, []))(
++             \(raw: indent)PredicateExpressions.\(raw: builderQualifier(for: name.text, in: module))build_\(name.with(\.leadingTrivia, []).with(\.trailingTrivia, []))(
+              \(LabeledExprListSyntax(arguments))
+              \(raw: indent))\(raw: Trivia.space)\(closureArg.with(\.leadingTrivia, []).with(\.trailingTrivia, []))
+              """
+         } else {
+             return """
+-             \(raw: indent)PredicateExpressions.\(raw: builderQualifier(for: name.text))build_\(name.with(\.leadingTrivia, []).with(\.trailingTrivia, []))(
++             \(raw: indent)PredicateExpressions.\(raw: builderQualifier(for: name.text, in: module))build_\(name.with(\.leadingTrivia, []).with(\.trailingTrivia, []))(
+              \(LabeledExprListSyntax(arguments))
+              \(raw: indent))
+              """
+@@ -876,7 +881,7 @@
+             var visited = signature
+             visited.returnClause = nil
+             if case .parameterClause(let paramClause) = signature.parameterClause {
+-                let newParamClause = paramClause.with(\.parameters, paramClause.parameters.withVariableWrappedTypes)
++                let newParamClause = paramClause.with(\.parameters, paramClause.parameters.withVariableWrappedTypes(in: module))
+                 visited.parameterClause = .parameterClause(newParamClause)
+             }
+             resultingSignature = visited
+@@ -1165,12 +1170,16 @@
+     }
+ }
+ 
+-private func moduleName(internationalization: Bool = false) -> String {
+-    #if FOUNDATION_FRAMEWORK
+-    "Foundation"
+-    #else
+-    internationalization ? "FoundationInternationalization" : "FoundationEssentials"
+-    #endif
++// One plugin serves programs for WebAssembly and for Apple platforms. Open-source Foundation declares
++// the predicate types in FoundationEssentials, and Apple's Foundation declares them itself.
++private enum FoundationModule: String {
++    case foundation = "Foundation"
++    case foundationEssentials = "FoundationEssentials"
++    
++    init(target context: some MacroExpansionContext) {
++        let isWebAssembly = try? context.buildConfiguration?.isActiveTargetArchitecture(name: "wasm32")
++        self = isWebAssembly == true ? .foundationEssentials : .foundation
++    }
+ }
+ 
+ private enum ExpansionKind {
+@@ -1196,8 +1205,8 @@
+         "#\(capitalizedKeyword)"
+     }
+ 
+-    var qualifiedExpansionType: String {
+-        "\(moduleName()).\(capitalizedKeyword)"
++    func qualifiedExpansionType(in module: FoundationModule) -> String {
++        "\(module.rawValue).\(capitalizedKeyword)"
+     }
+ }
+ 
+@@ -1224,9 +1233,10 @@
+         )])
+     }
+     
++    let module = FoundationModule(target: context)
+     let translatedClosure = try closure
+         .rewrite(with: OptionalChainRewriter())
+-        .rewrite(with: PredicateQueryRewriter(kind: kind))
++        .rewrite(with: PredicateQueryRewriter(kind: kind, module: module))
+         .with(\.leadingTrivia, [])
+         .with(\.trailingTrivia, [])
+     
+@@ -1234,10 +1244,10 @@
+         let strippedGenericArgs = genericArgs
+             .with(\.leadingTrivia, [])
+             .with(\.trailingTrivia, [])
+-        return "\(raw: kind.qualifiedExpansionType)\(strippedGenericArgs)(\(translatedClosure))"
++        return "\(raw: kind.qualifiedExpansionType(in: module))\(strippedGenericArgs)(\(translatedClosure))"
+     } else {
+         // When the macro is specified without generic args (ex. "#Predicate { ... }") initialize a Predicate without generic args so they can be inferred from context
+-        return "\(raw: kind.qualifiedExpansionType)(\(translatedClosure))"
++        return "\(raw: kind.qualifiedExpansionType(in: module))(\(translatedClosure))"
+     }
+ }
+ 

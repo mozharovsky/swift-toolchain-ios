@@ -27,15 +27,18 @@ The build compiles the upstream sources with `FOUNDATION_MACROS_LIBRARY`, which 
 executable entry point, as in the plugin that Swift's Linux toolchains install. It keeps
 swift-foundation's Swift 5 language mode and feature flags, so upstream warnings remain warnings.
 
-Expansions follow the open-source configuration. They name `FoundationEssentials`, which the WASM
-SDK provides, instead of Apple's `Foundation`.
+`FoundationMacroTarget.patch` selects the module that `#Predicate` and `#Expression` name by the
+target of the program. A WebAssembly program gets `FoundationEssentials`, which the WASM SDK
+provides. Every other target gets `Foundation`, as from Apple's plugin. A predicate can call
+`evaluate` on another predicate only in the second case. The manifest records the patch as
+`foundationMacroTargetPatchSHA256`, and earlier releases omit the field.
 
 `PredicateStringComparisons.patch` adds the string comparisons that Apple's predicate macro
 accepts. These are `localizedStandardContains(_:)`, `localizedCompare(_:)`, and
 `caseInsensitiveCompare(_:)`. Open-source Foundation has no expressions for them, so their
-expansions call unqualified builders. A program that uses them must import a library that declares
-these `PredicateExpressions` builders. The manifest records the patch as
-`predicateStringComparisonsPatchSHA256`, and earlier releases omit the field.
+expansions for WebAssembly call unqualified builders. A WebAssembly program that uses them must
+import a library that declares these `PredicateExpressions` builders. The manifest records the patch
+as `predicateStringComparisonsPatchSHA256`, and earlier releases omit the field.
 
 Each slice of `MacroBuildSupport` carries the compiled sources in `Sources/FoundationMacros`.
 Desktop tools that compile the same programs with the standalone release can build the plugin for
@@ -163,6 +166,10 @@ the resulting binaries. Applications sign their embedded frameworks after packag
 The manifest records `webAssemblyStackifyPatchSHA256` for the backported WebAssembly
 stackification fix. Manifests from earlier releases omit it. Their compilers can produce wrong
 overflow checks when a program enables the wide-arithmetic target feature.
+
+The manifest records `tupleArgumentLabelsPatchSHA256` for the type checker fix in
+`TupleArgumentLabels.patch`. Manifests from earlier releases omit it. Their compilers crash on a
+call such as `add((b: 1, a: 2))`.
 
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is

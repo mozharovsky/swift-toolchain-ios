@@ -64,7 +64,9 @@ struct ArtifactManifestTests {
     /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
     @Test func acceptsLegacyFoundationMacros() throws {
         let manifest = try Self.modified { object in
-            object.removeValue(forKey: "predicateStringComparisonsPatchSHA256")
+            for key in Self.foundationMacroPatches {
+                object.removeValue(forKey: key)
+            }
             object.removeValue(forKey: "guestFoundation")
             var inputs = try #require(object["inputs"] as? [String: Any])
             let sources = try #require(inputs["sources"] as? [[String: Any]])
@@ -107,6 +109,27 @@ struct ArtifactManifestTests {
         try manifest.validate()
     }
 
+    /// Reads releases that predate the tuple label patch without claiming the fix.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyTupleArgumentLabelsPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "tupleArgumentLabelsPatchSHA256")
+        }
+        #expect(manifest.tupleArgumentLabelsPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Rejects a tuple label patch identity that is not a complete SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidTupleArgumentLabelsPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["tupleArgumentLabelsPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -117,28 +140,45 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
-    /// Reads releases without the predicate string comparison patch.
+    /// The manifest keys of the patches of the Foundation macros.
+    private static let foundationMacroPatches = [
+        "predicateStringComparisonsPatchSHA256", "foundationMacroTargetPatchSHA256",
+    ]
+
+    /// Reads releases without the patches of the Foundation macros.
     ///
     /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
-    @Test func acceptsLegacyPredicatePatch() throws {
+    @Test func acceptsLegacyFoundationMacroPatches() throws {
         let manifest = try Self.modified { object in
-            object.removeValue(forKey: "predicateStringComparisonsPatchSHA256")
+            for key in Self.foundationMacroPatches {
+                object.removeValue(forKey: key)
+            }
         }
         #expect(manifest.predicateStringComparisonsPatchSHA256 == nil)
+        #expect(manifest.foundationMacroTargetPatchSHA256 == nil)
         try manifest.validate()
     }
 
-    /// Rejects a predicate patch identity that is not a SHA-256 digest or that describes a release
+    /// Rejects a macro patch identity that is not a SHA-256 digest or that describes a release
     /// without the Foundation macros.
     ///
-    /// - Parameter fault: The digest or framework inventory change applied to the fixture.
+    /// The guest Foundation record also needs the source of the macros, so the case without the
+    /// framework removes the record.
+    ///
+    /// - Parameters:
+    ///   - key: The manifest key of the patch. The fixture then holds no other macro patch.
+    ///   - fault: The digest or framework inventory change applied to the fixture.
     /// - Throws: Fixture loading or JSON conversion fails.
-    @Test(arguments: ["digest", "framework"])
-    func rejectsInvalidPredicatePatch(_ fault: String) throws {
+    @Test(arguments: foundationMacroPatches, ["digest", "framework"])
+    func rejectsInvalidFoundationMacroPatch(_ key: String, _ fault: String) throws {
         let manifest = try Self.modified { object in
+            for other in Self.foundationMacroPatches where other != key {
+                object.removeValue(forKey: other)
+            }
             if fault == "digest" {
-                object["predicateStringComparisonsPatchSHA256"] = "invalid"
+                object[key] = "invalid"
             } else {
+                object.removeValue(forKey: "guestFoundation")
                 var inputs = try #require(object["inputs"] as? [String: Any])
                 let sources = try #require(inputs["sources"] as? [[String: Any]])
                 inputs["sources"] = sources.filter { $0["name"] as? String != "swift-foundation" }
@@ -250,6 +290,9 @@ struct ArtifactManifestTests {
         #expect(restored.bundledMacroPatchSHA256 == original.bundledMacroPatchSHA256)
         #expect(
             restored.webAssemblyStackifyPatchSHA256 == original.webAssemblyStackifyPatchSHA256,
+        )
+        #expect(
+            restored.tupleArgumentLabelsPatchSHA256 == original.tupleArgumentLabelsPatchSHA256,
         )
     }
 
@@ -535,8 +578,10 @@ struct ArtifactManifestTests {
             restrictedLLVMPatchSHA256: String(repeating: "e", count: 64),
             bundledMacroPatchSHA256: String(repeating: "f", count: 64),
             webAssemblyStackifyPatchSHA256: String(repeating: "a", count: 64),
+            tupleArgumentLabelsPatchSHA256: String(repeating: "b", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
+            foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),
             producerRevision: String(repeating: "a", count: 40),
             producerHasUncommittedChanges: false,
             noticesSHA256: String(repeating: "b", count: 64), macroAdapterSHA256: String(

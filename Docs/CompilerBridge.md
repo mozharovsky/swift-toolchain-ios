@@ -193,10 +193,22 @@ A successful document also carries these fields.
   `length` in UTF-8 bytes, the referenced declaration's `kind` with the completion item kind
   names, its `module`, and `project`, which is true for declarations of the main module.
 - `diagnostics` lists at most 100 errors and warnings of the type check and the SIL passes. Each
-  carries `severity`, `message`, and the UTF-8 `offset` of its location when the location falls
-  in the primary input.
+  carries `severity` and `message`, and the UTF-8 `offset` or `macroOffset` of its location when
+  the diagnostic belongs to the primary input.
 - `timingsMs` reports the setup, type-check, walk, and SIL time. The SIL time is zero when the
   passes did not run.
+
+`offset` is the place of the diagnostic in the primary input. A `#sourceLocation` directive in the
+input itself does not change it.
+
+A macro expansion can also name a line of the primary input with a `#sourceLocation` directive. A
+build reports a diagnostic after that directive at the named line, and `offset` is its place in the
+line. When the column is past the end of the line, `offset` is the end of the line.
+
+`macroOffset` is present when a build reports the diagnostic in the text of an expansion instead of
+the primary input. It is the offset of the macro attribute or the macro expression in the primary
+input. The compiler checks a copied expression in the input and again in the expansion, so the same
+message can appear once with `offset` and once with `macroOffset`.
 
 The module comparison decides `project`, because an embedding application can supply its SDK
 modules through ordinary import paths, where the compiler treats them as user modules.
@@ -208,10 +220,12 @@ C header linkage, argument validation, owned messages with embedded NUL bytes, o
 recovery, shared serialization, and sticky invalidation. Its completion checks cover request
 validation, cancellation before and during a run, the reset, and the poisoned session. Its
 annotation checks cover request validation, forwarding, cancellation shared with completion, and
-the poisoned session. A separate target checks the completion ranking without a compiler.
-`TOOLCHAIN_ENABLE_SANITIZERS` defaults to `OFF`. Setting it to `ON` instruments the bridge and bundled-plugin host tests with ASan and UBSan.
-`mise run native-check` enables this option. The test backend does not compile or interpret Swift.
-Its results are not compiler execution or physical-device evidence.
+the poisoned session. The [annotation location check](Building.md#annotation-location-check) covers
+the offsets of diagnostics with the real compiler. A separate target checks the completion ranking
+without a compiler. `TOOLCHAIN_ENABLE_SANITIZERS` defaults to `OFF`. Setting it to `ON` instruments
+the bridge and bundled-plugin host tests with ASan and UBSan. `mise run native-check` enables this
+option. The test backend does not compile or interpret Swift. Its results are not compiler execution
+or physical-device evidence.
 
 The bundled-plugin tests exercise canonical paths and owned return buffers. They also change an
 alias after validation and verify that the returned path still opens the original bundled file.
