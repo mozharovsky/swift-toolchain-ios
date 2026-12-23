@@ -130,7 +130,8 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
-    /// Reads releases that predate the existential metatype patch without claiming the fix.
+    /// Reads releases that predate the existential metatype patch without claiming the fix, so
+    /// consumers can tell which compilers crash on these casts.
     ///
     /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
     @Test func acceptsLegacyExistentialMetatypeConformancesPatch() throws {
@@ -141,7 +142,8 @@ struct ArtifactManifestTests {
         try manifest.validate()
     }
 
-    /// Rejects an existential metatype patch identity that is not a complete SHA-256 digest.
+    /// Rejects an existential metatype patch identity that is not a complete SHA-256 digest, so
+    /// consumers never take a malformed value for the fix.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
     @Test func rejectsInvalidExistentialMetatypeConformancesPatchDigest() throws {
