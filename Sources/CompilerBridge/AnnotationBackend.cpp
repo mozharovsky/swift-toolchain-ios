@@ -65,15 +65,17 @@ public:
   }
 };
 
-/// Finds the place in the primary file at which a build reports a diagnostic.
+/// Finds the place of a diagnostic in the primary file.
 ///
-/// A macro can name the file and the line of its use with a #sourceLocation directive. A build then
-/// reports a diagnostic after the directive at that line, although the code lies in the expansion.
+/// A location in the file itself keeps its place, and a #sourceLocation directive in the file does
+/// not change it. A macro can name the file and the line of its use with such a directive. A build
+/// then reports a diagnostic after the directive at that line, although the code lies in the
+/// expansion.
 ///
 /// \param sourceManager The compiler instance's source manager.
 /// \param location The diagnostic's location, which may be invalid.
 /// \param buffer The primary file's buffer.
-/// \returns The UTF-8 byte offset, or std::nullopt if the build names no place in the primary file.
+/// \returns The UTF-8 byte offset, or std::nullopt if the location has no place in the file.
 /// A column of an expansion that the line does not have becomes the end of the line.
 std::optional<unsigned> reportedOffset(const swift::SourceManager &sourceManager,
                                        swift::SourceLoc location, unsigned buffer) {

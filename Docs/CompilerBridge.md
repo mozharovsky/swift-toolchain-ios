@@ -198,9 +198,12 @@ A successful document also carries these fields.
 - `timingsMs` reports the setup, type-check, walk, and SIL time. The SIL time is zero when the
   passes did not run.
 
-`offset` is the place at which a build reports the diagnostic. A macro expansion can name a line of
-the primary input with a `#sourceLocation` directive, and a diagnostic after the directive gets the
-offset of that line. When the column is past the end of the line, `offset` is the end of the line.
+`offset` is the place of the diagnostic in the primary input. A `#sourceLocation` directive in the
+input itself does not change it.
+
+A macro expansion can also name a line of the primary input with a `#sourceLocation` directive. A
+build reports a diagnostic after that directive at the named line, and `offset` is its place in the
+line. When the column is past the end of the line, `offset` is the end of the line.
 
 `macroOffset` is present when a build reports the diagnostic in the text of an expansion instead of
 the primary input. It is the offset of the macro attribute or the macro expression in the primary
