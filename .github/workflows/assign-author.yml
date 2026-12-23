@@ -1,0 +1,40 @@
+name: Assign author
+
+# The trigger runs this file from the base branch with a token that can write, even for a pull
+# request from a fork. The job never checks out the pull request and only calls the GitHub API.
+on:
+  pull_request_target:
+    types:
+      - opened
+      - reopened
+
+permissions: {}
+
+jobs:
+  assign:
+    name: Assign the author
+    # A bot's pull request and a pull request that already has an assignee stay as they are.
+    if: github.event.pull_request.user.type != 'Bot' && github.event.pull_request.assignee == null
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      # The issues endpoint assigns pull requests too. `gh pr edit` reads Projects (classic)
+      # cards, and GitHub rejects that query.
+      - name: Assign the author
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # The event holds the assignees from when the pull request opened. Someone may assign it
+          # while the job waits for a runner, and the endpoint adds to the existing assignees.
+          assigned="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" \
+            --jq '.assignees | length')"
+          if [[ "${assigned}" != 0 ]]; then
+            echo "The pull request already has an assignee."
+            exit 0
+          fi
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/assignees" \
+            -f "assignees[]=${PR_AUTHOR}" --jq '.assignees[].login'
