@@ -7,7 +7,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/Inputs.cmake")
 file(SHA256 "${TOOLCHAIN_LOCK_FILE}" lock_digest)
 toolchain_native_compiler_identity(TOOLCHAIN_NATIVE_COMPILER_IDENTITY)
 string(SHA256 input_digest
-  "${lock_digest}${TOOLCHAIN_PATCH_SHA256}${TOOLCHAIN_METADATA_PATCH_SHA256}${TOOLCHAIN_RESTRICTED_SWIFT_PATCH_SHA256}${TOOLCHAIN_RESTRICTED_LLVM_PATCH_SHA256}${TOOLCHAIN_STACKIFY_PATCH_SHA256}${TOOLCHAIN_TUPLE_LABELS_PATCH_SHA256}${TOOLCHAIN_NATIVE_COMPILER_IDENTITY}")
+  "${lock_digest}${TOOLCHAIN_PATCH_SHA256}${TOOLCHAIN_METADATA_PATCH_SHA256}${TOOLCHAIN_RESTRICTED_SWIFT_PATCH_SHA256}${TOOLCHAIN_RESTRICTED_LLVM_PATCH_SHA256}${TOOLCHAIN_STACKIFY_PATCH_SHA256}${TOOLCHAIN_TUPLE_LABELS_PATCH_SHA256}${TOOLCHAIN_METATYPE_CONFORMANCES_PATCH_SHA256}${TOOLCHAIN_NATIVE_COMPILER_IDENTITY}")
 set(TOOLCHAIN_BUILD_ROOT "${TOOLCHAIN_NATIVE_CACHE}/build/${input_digest}")
 string(APPEND TOOLCHAIN_BUILD_ROOT "/${TOOLCHAIN_PLATFORM}")
 set(TOOLCHAIN_SWIFT_BUILD "${TOOLCHAIN_BUILD_ROOT}/swift-ios")
@@ -29,12 +29,16 @@ string(JSON recorded_restricted_swift_patch GET "${native_manifest}" restrictedS
 string(JSON recorded_restricted_llvm_patch GET "${native_manifest}" restrictedLLVMPatchSHA256)
 string(JSON recorded_stackify_patch GET "${native_manifest}" webAssemblyStackifyPatchSHA256)
 string(JSON recorded_tuple_labels_patch GET "${native_manifest}" tupleArgumentLabelsPatchSHA256)
+string(JSON recorded_metatype_conformances_patch GET "${native_manifest}"
+  existentialMetatypeConformancesPatchSHA256)
 string(JSON TOOLCHAIN_NATIVE_COMPILER GET "${native_manifest}" nativeCompiler)
 if(NOT recorded_lock STREQUAL lock_digest OR NOT recorded_patch STREQUAL TOOLCHAIN_PATCH_SHA256
     OR NOT recorded_metadata_patch STREQUAL TOOLCHAIN_METADATA_PATCH_SHA256
     OR NOT recorded_restricted_swift_patch STREQUAL TOOLCHAIN_RESTRICTED_SWIFT_PATCH_SHA256
     OR NOT recorded_restricted_llvm_patch STREQUAL TOOLCHAIN_RESTRICTED_LLVM_PATCH_SHA256
     OR NOT recorded_stackify_patch STREQUAL TOOLCHAIN_STACKIFY_PATCH_SHA256
-    OR NOT recorded_tuple_labels_patch STREQUAL TOOLCHAIN_TUPLE_LABELS_PATCH_SHA256)
+    OR NOT recorded_tuple_labels_patch STREQUAL TOOLCHAIN_TUPLE_LABELS_PATCH_SHA256
+    OR NOT recorded_metatype_conformances_patch STREQUAL
+      TOOLCHAIN_METATYPE_CONFORMANCES_PATCH_SHA256)
   message(FATAL_ERROR "The native cache provenance does not match the selected lock and patch.")
 endif()

@@ -53,8 +53,8 @@ Configuration validates the bootstrap release and creates the graph. It does not
 or start compiler builds. The default build also leaves those explicit targets untouched.
 
 Prepare source archives separately. CMake reuses a downloaded archive only when its SHA-256 matches.
-Each checkout is isolated by source identity. Swift and LLVM identities also include every patch
-applied to their sources.
+Each checkout is isolated by source identity. Swift and LLVM identities also include a
+digest of every patch applied to their sources.
 
 ```sh
 mise exec -- cmake --build .cache/compiler-plan --target toolchain-sources --parallel 2
@@ -73,7 +73,9 @@ mise exec -- cmake --build .cache/compiler-plan --target toolchain-compiler --pa
 ```
 
 The stages build host TableGen tools, required iOS LLVM/Clang/LLD libraries, the static iOS cmark
-library, and the Swift frontend with the real bridge.
+library, and the Swift frontend with the real bridge. Release builds turn off `assert`, but the
+checks that Swift writes with its `ASSERT` macro stay on and stop the process before a violated
+invariant leads to undefined behavior.
 
 Every stage compiles with the clang of the Xcode that `xcrun` selects. The lookup names Xcode's
 default toolchain, so neither a `cc` or `c++` earlier on `PATH` nor a Swift toolchain chosen through
@@ -171,6 +173,26 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
   -P Tests/CMakeTests/AnnotationLocations.cmake
 ```
+
+## Existential metatype check
+
+This check compiles `Tests/CodegenTests/ExistentialMetatypeCasts.swift` with the packaged simulator
+compiler for arm64 iOS and for WebAssembly, with `-O` and with `-Osize`. A compiler without
+`ExistentialMetatypeConformances.patch` crashes on the casts in the file. The check uses the inputs
+of the arm64 object check. Also set `TOOLCHAIN_TEST_WASM_SDK` to the `wasm32-unknown-wasip1`
+directory of the pinned WASM SDK.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/existential-metatype-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -DTOOLCHAIN_TEST_WASM_SDK="$TOOLCHAIN_TEST_WASM_SDK" \
+  -P Tests/CMakeTests/ExistentialMetatypeCasts.cmake
+```
+
+Configuring the repository with these inputs also registers the check as a CTest target.
 
 ## Foundation macro target check
 

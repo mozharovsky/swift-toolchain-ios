@@ -63,6 +63,14 @@ swapped labels in a tuple argument no longer crash the type checker. For example
 compiler reports that the function expects separate arguments. Swift tracks the crash in
 swiftlang/swift#87792. Remove the patch when the pinned revision contains a fix.
 
+`ExistentialMetatypeConformances.patch` applies to the same Swift revision. It backports the fix for
+swiftlang/swift#92897 from swiftlang/swift#92955. The optimizer replaces a cast such as
+`Int.self as? any Hashable.Type` with an instruction that lists the conformances of the type. The
+unpatched optimizer lists only the conformance to `Hashable`. That protocol permits noncopyable
+types, so `any Hashable` also requires `Copyable`, and the compiler crashes on the missing
+conformance. The patched optimizer lists the conformance to every protocol of the existential type.
+Remove the patch when the pinned revision contains the fix.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

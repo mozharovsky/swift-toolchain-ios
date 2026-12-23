@@ -56,6 +56,8 @@ file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/RestrictedSwiftNativeProfile.p
   TOOLCHAIN_RESTRICTED_SWIFT_PATCH_SHA256)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/TupleArgumentLabels.patch"
   TOOLCHAIN_TUPLE_LABELS_PATCH_SHA256)
+file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/ExistentialMetatypeConformances.patch"
+  TOOLCHAIN_METATYPE_CONFORMANCES_PATCH_SHA256)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/RestrictedLLVMNativeProfile.patch"
   TOOLCHAIN_RESTRICTED_LLVM_PATCH_SHA256)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/WebAssemblyMultiDefStackify.patch"
@@ -83,12 +85,19 @@ foreach(index RANGE ${TOOLCHAIN_LAST_SOURCE})
   set(TOOLCHAIN_${name}_SHA256 "${checksum}")
   set(TOOLCHAIN_${name}_REVISION "${revision}")
   set(identity "${name}-${revision}")
+  set(patches "")
   if(name STREQUAL "swift")
-    string(APPEND identity "-${TOOLCHAIN_PATCH_SHA256}-${TOOLCHAIN_RESTRICTED_SWIFT_PATCH_SHA256}")
-    string(APPEND identity "-${TOOLCHAIN_TUPLE_LABELS_PATCH_SHA256}")
+    set(patches "${TOOLCHAIN_PATCH_SHA256}" "${TOOLCHAIN_RESTRICTED_SWIFT_PATCH_SHA256}"
+      "${TOOLCHAIN_TUPLE_LABELS_PATCH_SHA256}" "${TOOLCHAIN_METATYPE_CONFORMANCES_PATCH_SHA256}")
   elseif(name STREQUAL "llvm-project")
-    string(APPEND identity "-${TOOLCHAIN_METADATA_PATCH_SHA256}-${TOOLCHAIN_RESTRICTED_LLVM_PATCH_SHA256}")
-    string(APPEND identity "-${TOOLCHAIN_STACKIFY_PATCH_SHA256}")
+    set(patches "${TOOLCHAIN_METADATA_PATCH_SHA256}" "${TOOLCHAIN_RESTRICTED_LLVM_PATCH_SHA256}"
+      "${TOOLCHAIN_STACKIFY_PATCH_SHA256}")
+  endif()
+  # One digest stands for all patches, because the identity is a directory name and file systems
+  # limit such a name to 255 characters.
+  if(patches)
+    string(SHA256 patches_digest "${patches}")
+    string(APPEND identity "-${patches_digest}")
   endif()
   set(TOOLCHAIN_${name}_IDENTITY "${identity}")
   set(TOOLCHAIN_${name}_SOURCE "${TOOLCHAIN_SOURCE_ROOT}/${identity}")
