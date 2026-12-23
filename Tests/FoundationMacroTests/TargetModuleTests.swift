@@ -13,16 +13,16 @@ import SwiftSyntaxMacros
 struct TargetModuleTests {
     /// One expansion with the text that it must and must not contain.
     struct Check {
-        /// The architecture in the build configuration.
+        /// The architecture of the program, from which the macro selects the module.
         let architecture: String
 
-        /// The macro expression.
+        /// The `#Predicate` or `#Expression` that the check expands.
         let source: String
 
-        /// The text that the expansion or the error message contains.
+        /// The texts that the expansion must contain, or its error message if the macro rejects it.
         let expected: [String]
 
-        /// The text that the expansion does not contain.
+        /// The names from the module of the other target, which the expansion must not contain.
         let excluded: [String]
     }
 
@@ -76,7 +76,7 @@ struct TargetModuleTests {
 
     /// Runs the checks in order.
     ///
-    /// - Throws: `CheckFailure` for the first expansion with a wrong name.
+    /// - Throws: `CheckFailure` for the first expansion with a wrong name, or an error of `expand`.
     static func main() throws {
         for check in checks {
             let expansion = try expand(check.source, architecture: check.architecture)
@@ -123,6 +123,6 @@ struct TargetModuleTests {
 
 /// The reason that a check failed.
 struct CheckFailure: Error {
-    /// The macro expression with the names that are wrong in its expansion.
+    /// The expression with the wrong names in its expansion, or the source that is not a macro.
     let message: String
 }
