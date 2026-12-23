@@ -73,7 +73,9 @@ mise exec -- cmake --build .cache/compiler-plan --target toolchain-compiler --pa
 ```
 
 The stages build host TableGen tools, required iOS LLVM/Clang/LLD libraries, the static iOS cmark
-library, and the Swift frontend with the real bridge.
+library, and the Swift frontend with the real bridge. Release builds turn off `assert`, but the
+checks that Swift writes with its `ASSERT` macro stay on and stop the process before a violated
+invariant leads to undefined behavior.
 
 Every stage compiles with the clang of the Xcode that `xcrun` selects. The lookup names Xcode's
 default toolchain, so neither a `cc` or `c++` earlier on `PATH` nor a Swift toolchain chosen through
