@@ -1,9 +1,9 @@
 name: Assign author
 
-# The trigger runs this file from the base branch with a token that can write, even for a pull
-# request from a fork. The job never checks out the pull request and only calls the GitHub API.
+# GitHub blocks `pull_request_target` in public repositories by default. With `pull_request`, the
+# token of a pull request from a fork cannot write, so the job skips forks.
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - reopened
@@ -14,7 +14,9 @@ jobs:
   assign:
     name: Assign the author
     # A bot's pull request and a pull request that already has an assignee stay as they are.
-    if: github.event.pull_request.user.type != 'Bot' && github.event.pull_request.assignee == null
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.type != 'Bot' && github.event.pull_request.assignee == null
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
