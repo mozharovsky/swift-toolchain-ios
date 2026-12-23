@@ -53,8 +53,8 @@ Configuration validates the bootstrap release and creates the graph. It does not
 or start compiler builds. The default build also leaves those explicit targets untouched.
 
 Prepare source archives separately. CMake reuses a downloaded archive only when its SHA-256 matches.
-Each checkout is isolated by source identity. Swift and LLVM identities also include every patch
-applied to their sources.
+Each checkout is isolated by source identity. Swift and LLVM identities also include a
+digest of every patch applied to their sources.
 
 ```sh
 mise exec -- cmake --build .cache/compiler-plan --target toolchain-sources --parallel 2
