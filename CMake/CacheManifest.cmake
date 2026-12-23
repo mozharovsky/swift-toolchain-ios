@@ -7,6 +7,7 @@ function(toolchain_native_identity output)
     Patches/AppleFileSystemMetadata.patch CMake/IncludeAppleFileSystemMetadata.cmake
     Patches/RestrictedSwiftNativeProfile.patch Patches/RestrictedLLVMNativeProfile.patch
     Patches/WebAssemblyMultiDefStackify.patch Patches/TupleArgumentLabels.patch
+    Patches/ExistentialMetatypeConformances.patch
     CMake/Profiles/RestrictedNative.cmake
     Sources/NativeProfile/BundledPluginPolicy.cpp Sources/NativeProfile/BundledPluginPolicy.h
     Sources/NativeProfile/SwiftToolchainPluginPolicy.h Sources/NativeProfile/module.modulemap

@@ -172,6 +172,26 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/AnnotationLocations.cmake
 ```
 
+## Existential metatype check
+
+This check compiles `Tests/CodegenTests/ExistentialMetatypeCasts.swift` with the packaged simulator
+compiler for arm64 iOS and for WebAssembly, with `-O` and with `-Osize`. A compiler without
+`ExistentialMetatypeConformances.patch` crashes on the casts in the file. The check uses the inputs
+of the arm64 object check. Also set `TOOLCHAIN_TEST_WASM_SDK` to the `wasm32-unknown-wasip1`
+directory of the pinned WASM SDK.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/existential-metatype-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -DTOOLCHAIN_TEST_WASM_SDK="$TOOLCHAIN_TEST_WASM_SDK" \
+  -P Tests/CMakeTests/ExistentialMetatypeCasts.cmake
+```
+
+Configuring the repository with these inputs also registers the check as a CTest target.
+
 ## Foundation macro target check
 
 This check compiles the patched Foundation macros for the build machine and expands `#Predicate` and

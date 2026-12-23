@@ -130,6 +130,29 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Reads releases that predate the existential metatype patch without claiming the fix.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyExistentialMetatypeConformancesPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "existentialMetatypeConformancesPatchSHA256")
+        }
+        #expect(manifest.existentialMetatypeConformancesPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Rejects an existential metatype patch identity that is not a complete SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidExistentialMetatypeConformancesPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["existentialMetatypeConformancesPatchSHA256"] = String(
+                repeating: "g", count: 64,
+            )
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -293,6 +316,10 @@ struct ArtifactManifestTests {
         )
         #expect(
             restored.tupleArgumentLabelsPatchSHA256 == original.tupleArgumentLabelsPatchSHA256,
+        )
+        #expect(
+            restored.existentialMetatypeConformancesPatchSHA256
+                == original.existentialMetatypeConformancesPatchSHA256,
         )
     }
 
@@ -579,6 +606,7 @@ struct ArtifactManifestTests {
             bundledMacroPatchSHA256: String(repeating: "f", count: 64),
             webAssemblyStackifyPatchSHA256: String(repeating: "a", count: 64),
             tupleArgumentLabelsPatchSHA256: String(repeating: "b", count: 64),
+            existentialMetatypeConformancesPatchSHA256: String(repeating: "f", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),
