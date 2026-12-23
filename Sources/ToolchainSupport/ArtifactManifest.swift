@@ -40,6 +40,13 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// Compilers without this patch crash on a call such as `add((b: 1, a: 2))`. Consumers that run
     /// the compiler in their own process can require it.
     package let tupleArgumentLabelsPatchSHA256: String?
+    /// The identity of the optimizer fix for casts to an existential metatype, absent from releases
+    /// before the patch.
+    ///
+    /// Optimizing compilers without this patch crash on a cast such as
+    /// `Int.self as? any Hashable.Type`. Consumers that run the compiler in their own process can
+    /// require it.
+    package let existentialMetatypeConformancesPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -159,6 +166,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let tupleArgumentLabelsPatchSHA256 {
             try CompilerArtifact.validateChecksum(tupleArgumentLabelsPatchSHA256)
+        }
+        if let existentialMetatypeConformancesPatchSHA256 {
+            try CompilerArtifact.validateChecksum(existentialMetatypeConformancesPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)

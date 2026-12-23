@@ -176,6 +176,17 @@ if(BUILD_TESTING)
         "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
         -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/AnnotationLocations.cmake")
     set_tests_properties(Arm64Objects AnnotationLocations PROPERTIES TIMEOUT 300)
+    if(TOOLCHAIN_TEST_WASM_SDK)
+      add_test(NAME ExistentialMetatypeCasts
+        COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+          "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/existential-metatype-tests"
+          "-DTOOLCHAIN_TEST_FRAMEWORKS=${TOOLCHAIN_TEST_FRAMEWORKS}"
+          "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
+          "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
+          "-DTOOLCHAIN_TEST_WASM_SDK=${TOOLCHAIN_TEST_WASM_SDK}"
+          -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ExistentialMetatypeCasts.cmake")
+      set_tests_properties(ExistentialMetatypeCasts PROPERTIES TIMEOUT 300)
+    endif()
   endif()
   add_test(NAME GuestBuiltins
     COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"

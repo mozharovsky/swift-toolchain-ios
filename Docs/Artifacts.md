@@ -171,6 +171,10 @@ The manifest records `tupleArgumentLabelsPatchSHA256` for the type checker fix i
 `TupleArgumentLabels.patch`. Manifests from earlier releases omit it. Their compilers crash on a
 call such as `add((b: 1, a: 2))`.
 
+The manifest records `existentialMetatypeConformancesPatchSHA256` for the optimizer fix in
+`ExistentialMetatypeConformances.patch`. Manifests from earlier releases omit it. If optimization is
+on, their compilers crash on a cast such as `Int.self as? any Hashable.Type`.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts
