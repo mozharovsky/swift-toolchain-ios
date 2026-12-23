@@ -5,7 +5,7 @@ import SwiftSyntax
 import SwiftSyntaxMacroExpansion
 import SwiftSyntaxMacros
 
-/// Expands predicates and expressions for two targets and compares the names in the expansions.
+/// Checks of the module names in the expansions of predicates and expressions for two targets.
 ///
 /// The CMake check compiles this file into the module of the patched Foundation macros, so the
 /// checks call the macros directly.

@@ -14,7 +14,7 @@ func old() -> Int {
     1
 }
 
-/// The compiler checks each initial value in the file and again in the expansion of the macro.
+/// A class with initial values that the compiler checks in the file and again in each expansion.
 final class Model {
     /// The copy has no source location of its own.
     @ObservationTracked
