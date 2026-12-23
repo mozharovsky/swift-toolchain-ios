@@ -57,6 +57,12 @@ arguments retain their module names and require an empty executable-server field
 search forms produce diagnostics. The dynamic loader uses the canonical path returned by the
 producer's shared bundled-plugin validator.
 
+`TupleArgumentLabels.patch` applies to the same Swift revision. It changes `CSSimplify.cpp` so that
+swapped labels in a tuple argument no longer crash the type checker. For example, the call
+`add((b: 1, a: 2))` crashes the unpatched compiler if `add` declares `a` before `b`. The patched
+compiler reports that the function expects separate arguments. Swift tracks the crash in
+swiftlang/swift#87792. Remove the patch when the pinned revision contains a fix.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

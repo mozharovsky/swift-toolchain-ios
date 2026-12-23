@@ -34,6 +34,12 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// makes `-mwide-arithmetic` overflow checks correct. Consumers can require it before they
     /// enable that target feature.
     package let webAssemblyStackifyPatchSHA256: String?
+    /// The identity of the type checker fix for swapped labels in a tuple argument, absent from
+    /// releases before the patch.
+    ///
+    /// Compilers without this patch crash on a call such as `add((b: 1, a: 2))`. Consumers that run
+    /// the compiler in their own process can require it.
+    package let tupleArgumentLabelsPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -150,6 +156,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let webAssemblyStackifyPatchSHA256 {
             try CompilerArtifact.validateChecksum(webAssemblyStackifyPatchSHA256)
+        }
+        if let tupleArgumentLabelsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(tupleArgumentLabelsPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)

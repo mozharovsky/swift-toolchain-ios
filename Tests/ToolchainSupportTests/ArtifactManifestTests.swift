@@ -109,6 +109,27 @@ struct ArtifactManifestTests {
         try manifest.validate()
     }
 
+    /// Reads releases that predate the tuple label patch without claiming the fix.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyTupleArgumentLabelsPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "tupleArgumentLabelsPatchSHA256")
+        }
+        #expect(manifest.tupleArgumentLabelsPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Rejects a tuple label patch identity that is not a complete SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidTupleArgumentLabelsPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["tupleArgumentLabelsPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -269,6 +290,9 @@ struct ArtifactManifestTests {
         #expect(restored.bundledMacroPatchSHA256 == original.bundledMacroPatchSHA256)
         #expect(
             restored.webAssemblyStackifyPatchSHA256 == original.webAssemblyStackifyPatchSHA256,
+        )
+        #expect(
+            restored.tupleArgumentLabelsPatchSHA256 == original.tupleArgumentLabelsPatchSHA256,
         )
     }
 
@@ -554,6 +578,7 @@ struct ArtifactManifestTests {
             restrictedLLVMPatchSHA256: String(repeating: "e", count: 64),
             bundledMacroPatchSHA256: String(repeating: "f", count: 64),
             webAssemblyStackifyPatchSHA256: String(repeating: "a", count: 64),
+            tupleArgumentLabelsPatchSHA256: String(repeating: "b", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),

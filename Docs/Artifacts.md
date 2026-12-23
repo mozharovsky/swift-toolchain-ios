@@ -167,6 +167,10 @@ The manifest records `webAssemblyStackifyPatchSHA256` for the backported WebAsse
 stackification fix. Manifests from earlier releases omit it. Their compilers can produce wrong
 overflow checks when a program enables the wide-arithmetic target feature.
 
+The manifest records `tupleArgumentLabelsPatchSHA256` for the type checker fix in
+`TupleArgumentLabels.patch`. Manifests from earlier releases omit it. Their compilers crash on a call
+such as `add((b: 1, a: 2))`.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts
