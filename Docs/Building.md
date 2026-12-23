@@ -155,6 +155,24 @@ A compiler built without the AArch64 backend fails this check. Configuring the r
 registers the check as a CTest target. A passing check is simulator evidence. It does not establish
 execution on a device.
 
+## Foundation macro target check
+
+This check compiles the patched Foundation macros for the build machine and expands `#Predicate` and
+`#Expression` for an arm64 and a wasm32 target. It needs no native build. Set
+`TOOLCHAIN_TEST_FOUNDATION_SOURCE` to the pinned swift-foundation directory from source
+preparation.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/foundation-target-check" \
+  -DTOOLCHAIN_FOUNDATION_SOURCE="$TOOLCHAIN_TEST_FOUNDATION_SOURCE" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/FoundationMacroTargets.cmake
+```
+
+Configuring the repository on macOS with `TOOLCHAIN_TEST_FOUNDATION_SOURCE` and
+`TOOLCHAIN_BOOTSTRAP_ROOT` also registers the check as a CTest target.
+
 ## Evidence boundaries
 
 The source target and patch application can be validated without compiling LLVM. Contract tests

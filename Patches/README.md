@@ -75,6 +75,16 @@ builders keep the `FoundationEssentials` qualifier. A library that the program i
 those builders with the expression types of Apple's Foundation. Without such a library, type
 checking reports the missing builder.
 
+`FoundationMacroTarget.patch` applies to the result of `PredicateStringComparisons.patch`.
+swift-foundation selects the module name of its expansions when the plugin is compiled. One compiler
+serves WebAssembly and iOS programs here, so the patch selects the name from the build configuration
+that the compiler passes to each expansion. It selects `FoundationEssentials` for `wasm32` and
+`Foundation` for every other target.
+
+For `Foundation`, the string comparisons get the qualifier too, because Apple's module declares
+their builders, and a predicate can call `evaluate` on another predicate. Expansions for `wasm32`
+stay the same.
+
 `LocaleEnvironment.patch` applies to the same pinned swift-foundation revision. Packaging applies it
 to a copy of `Sources/FoundationEssentials` and rebuilds the module for the WASM SDK. Without the
 patch, a guest's `Locale.current` is always `en_001` on platforms without CoreFoundation
@@ -85,6 +95,7 @@ A value such as `de_DE.UTF-8` loses its codeset and keeps any `@` keywords. An e
 The patch adds no declarations, so the module interface and the SDK's compiled module stay the same.
 
 Both native restriction patches participate in source and native-cache identities. The bundled
-macro and predicate patches participate in the macro cache identity. Archive validation checks the resulting
-native imports independently of these source records. Runtime profile tests use the patched
-upstream implementations, and bundled-path tests cover symlink redirection and return ownership.
+macro patch and the patches of the Foundation macros participate in the macro cache identity.
+Archive validation checks the resulting native imports independently of these source records.
+Runtime profile tests use the patched upstream implementations, and bundled-path tests cover symlink
+redirection and return ownership.

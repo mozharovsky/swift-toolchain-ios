@@ -42,6 +42,12 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// `localizedCompare(_:)`, and `caseInsensitiveCompare(_:)` in predicates. Their expansions
     /// call builders that a library imported by the program must declare.
     package let predicateStringComparisonsPatchSHA256: String?
+    /// The Foundation macro target patch identity, absent from releases without it.
+    ///
+    /// Foundation macros with this patch name Apple's `Foundation` in programs for Apple
+    /// platforms. The macros of earlier releases always name `FoundationEssentials`, so they serve
+    /// only WebAssembly programs.
+    package let foundationMacroTargetPatchSHA256: String?
     /// Source publication can pin the packaging code independently of upstream compiler revisions.
     package let producerRevision: String
     /// Local candidates remain distinguishable from artifacts assembled from committed producer
@@ -101,8 +107,8 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// swift-foundation revision and Swift release.
     ///
     /// A release whose inputs pin swift-foundation must contain the `FoundationMacros` framework.
-    /// Earlier releases pin no such source and omit the framework. A predicate patch identity
-    /// requires that framework.
+    /// Earlier releases pin no such source and omit the framework. An identity of a Foundation
+    /// macro patch requires that framework.
     ///
     /// - Throws: ``ToolchainError`` when required components are missing, identities are invalid,
     ///   or schema and platform metadata is inconsistent.
@@ -148,6 +154,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)
         }
+        if let foundationMacroTargetPatchSHA256 {
+            try CompilerArtifact.validateChecksum(foundationMacroTargetPatchSHA256)
+        }
         try guestBuiltins?.validate(inputs: inputs)
         try guestFoundation?.validate(inputs: inputs)
         let profileIdentities = [
@@ -185,9 +194,13 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         guard !pinsFoundation || names.contains("FoundationMacros") else {
             throw .invalidArtifact("Include the Foundation macros built from swift-foundation.")
         }
-        guard predicateStringComparisonsPatchSHA256 == nil || names.contains("FoundationMacros")
+        let foundationPatches = [
+            predicateStringComparisonsPatchSHA256,
+            foundationMacroTargetPatchSHA256,
+        ]
+        guard foundationPatches.allSatisfy({ $0 == nil }) || names.contains("FoundationMacros")
         else {
-            throw .invalidArtifact("Record the predicate patch only with the Foundation macros.")
+            throw .invalidArtifact("Record the macro patches only with the Foundation macros.")
         }
         for artifact in artifacts {
             try artifact.validate()
