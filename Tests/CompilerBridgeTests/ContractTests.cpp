@@ -264,6 +264,26 @@ void checkSelectorPrefixes() {
   release(result);
 }
 
+/// A call that has only options of the bridge has no argument for the compiler.
+void checkOptionsWithoutArguments() {
+  const int before = test_backend::callCount();
+  const char *options[] = {SWIFT_COMPILER_CHECK_OBJC_CALLS,
+                           SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "app_"};
+  auto completion = completionRequest(45, options, "let a = 1");
+  completion.argumentCount = 2;
+  auto annotation = annotationRequest(46, options, "let a = 1");
+  annotation.argumentCount = 2;
+  for (const auto &result :
+       {swift_compiler_frontend(2, options), swift_compiler_complete(&completion),
+        swift_compiler_annotate(&annotation)}) {
+    expect(result.exitCode == 1 && result.canRunAgain && documentContains(result, "is incomplete."),
+           "A call without a compiler argument was accepted.");
+    release(result);
+  }
+  expect(test_backend::callCount() == before,
+         "A call without a compiler argument reached the backend.");
+}
+
 /// Annotation forwards the source and honors the cancellation that it shares with completion.
 void checkAnnotation() {
   const char *arguments[] = {"valid"};
@@ -350,6 +370,7 @@ int main() {
   checkCompletion();
   checkAnnotationValidation();
   checkSelectorPrefixes();
+  checkOptionsWithoutArguments();
   checkAnnotation();
   checkStickyFailure();
   return failures.load() == 0 ? 0 : 1;

@@ -148,6 +148,12 @@ constexpr const char *invalidPrefix =
     " must start with an ASCII letter or an underscore and contain only ASCII letters, digits, and "
     "underscores.";
 
+/// The messages for a call without a compiler argument or another required value. A call that has
+/// only options of the bridge gets them too, because the backends read the first argument.
+constexpr const char *incompleteArguments = "The compiler argument list is incomplete.";
+constexpr const char *incompleteCompletion = "The completion request is incomplete.";
+constexpr const char *incompleteAnnotation = "The annotation request is incomplete.";
+
 /// Every native operation receives the same validation, serialization, and lifetime policy.
 template <typename Operation>
 SwiftCompilerResult invoke(int32_t count, const char *const *arguments, Operation operation) {
@@ -156,7 +162,7 @@ SwiftCompilerResult invoke(int32_t count, const char *const *arguments, Operatio
     return copyResult({1, false, "The compiler session cannot be reused. Restart the process."});
   }
   if (!validArguments(count, arguments)) {
-    return copyResult({1, true, "The compiler argument list is incomplete."});
+    return copyResult({1, true, incompleteArguments});
   }
   return copyResult(operation(count, arguments));
 }
@@ -172,6 +178,9 @@ SwiftCompilerResult swift_compiler_frontend(int32_t count, const char *const *ar
     const FrontendArguments remaining(count, arguments);
     if (!remaining.hasValidPrefix()) {
       return swift_toolchain::BackendResult{1, true, invalidPrefix};
+    }
+    if (remaining.values.empty()) {
+      return swift_toolchain::BackendResult{1, true, incompleteArguments};
     }
     return swift_toolchain::runFrontend(remaining.count(), remaining.values.data(),
                                         remaining.options);
@@ -196,8 +205,11 @@ swift_compiler_complete(const SwiftCompilerCompletionRequest *request) noexcept 
       !validArguments(request->argumentCount, request->arguments) || request->path == nullptr ||
       request->source == nullptr || request->offset > request->sourceLength ||
       request->maximumResults == 0) {
-    return copyResult(
-        {1, true, requestDocument("failure", "The completion request is incomplete.")});
+    return copyResult({1, true, requestDocument("failure", incompleteCompletion)});
+  }
+  const FrontendArguments arguments(request->argumentCount, request->arguments);
+  if (arguments.values.empty()) {
+    return copyResult({1, true, requestDocument("failure", incompleteCompletion)});
   }
   // A cursor inside a multibyte character would split the filter text and the replacement range.
   if (request->offset < request->sourceLength &&
@@ -211,7 +223,6 @@ swift_compiler_complete(const SwiftCompilerCompletionRequest *request) noexcept 
     return copyResult({SWIFT_COMPILER_COMPLETION_CANCELLED, true,
                        requestDocument("cancelled", "The completion request was cancelled.")});
   }
-  const FrontendArguments arguments(request->argumentCount, request->arguments);
   const swift_toolchain::CompletionRequest backendRequest{
       arguments.count(),       arguments.values.data(), request->path,
       request->source,         request->sourceLength,   request->offset,
@@ -230,12 +241,14 @@ swift_compiler_annotate(const SwiftCompilerAnnotationRequest *request) noexcept 
   if (request == nullptr || request->requestID == 0 ||
       !validArguments(request->argumentCount, request->arguments) || request->path == nullptr ||
       request->source == nullptr) {
-    return copyResult(
-        {1, true, requestDocument("failure", "The annotation request is incomplete.")});
+    return copyResult({1, true, requestDocument("failure", incompleteAnnotation)});
   }
   const FrontendArguments arguments(request->argumentCount, request->arguments);
   if (!arguments.hasValidPrefix()) {
     return copyResult({1, true, requestDocument("failure", invalidPrefix)});
+  }
+  if (arguments.values.empty()) {
+    return copyResult({1, true, requestDocument("failure", incompleteAnnotation)});
   }
   auto cancellation = beginCancellable(request->requestID);
   if (!cancellation) {
