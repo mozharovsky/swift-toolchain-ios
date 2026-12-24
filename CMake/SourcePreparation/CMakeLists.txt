@@ -12,7 +12,11 @@ if(TOOLCHAIN_SOURCE_NAME STREQUAL "swift")
     COMMAND "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
     "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/TupleArgumentLabels.patch"
     COMMAND "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
-    "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/ExistentialMetatypeConformances.patch")
+    "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/ExistentialMetatypeConformances.patch"
+    COMMAND "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
+    "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/NoncopyableTypeCasts.patch"
+    COMMAND "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
+    "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/NoncopyableForcedCasts.patch")
 elseif(TOOLCHAIN_SOURCE_NAME STREQUAL "llvm-project")
   set(patch_command "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
     "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/AppleFileSystemMetadata.patch"

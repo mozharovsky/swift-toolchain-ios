@@ -155,6 +155,37 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Reads releases that predate a patch for casts of noncopyable types without claiming the
+    /// fix.
+    ///
+    /// - Parameter key: The manifest key of the patch.
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test(arguments: ["noncopyableTypeCastsPatchSHA256", "noncopyableForcedCastsPatchSHA256"])
+    func acceptsLegacyNoncopyableCastPatches(key: String) throws {
+        let manifest = try Self.modified { object in object.removeValue(forKey: key) }
+        #expect(
+            (manifest.noncopyableTypeCastsPatchSHA256 == nil)
+                == (key == "noncopyableTypeCastsPatchSHA256"),
+        )
+        #expect(
+            (manifest.noncopyableForcedCastsPatchSHA256 == nil)
+                == (key == "noncopyableForcedCastsPatchSHA256"),
+        )
+        try manifest.validate()
+    }
+
+    /// Rejects an identity of these patches that is not a complete SHA-256 digest.
+    ///
+    /// - Parameter key: The manifest key of the patch.
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test(arguments: ["noncopyableTypeCastsPatchSHA256", "noncopyableForcedCastsPatchSHA256"])
+    func rejectsInvalidNoncopyableCastPatchDigest(key: String) throws {
+        let manifest = try Self.modified { object in
+            object[key] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -322,6 +353,13 @@ struct ArtifactManifestTests {
         #expect(
             restored.existentialMetatypeConformancesPatchSHA256
                 == original.existentialMetatypeConformancesPatchSHA256,
+        )
+        #expect(
+            restored.noncopyableTypeCastsPatchSHA256 == original.noncopyableTypeCastsPatchSHA256,
+        )
+        #expect(
+            restored.noncopyableForcedCastsPatchSHA256
+                == original.noncopyableForcedCastsPatchSHA256,
         )
     }
 
@@ -609,6 +647,8 @@ struct ArtifactManifestTests {
             webAssemblyStackifyPatchSHA256: String(repeating: "a", count: 64),
             tupleArgumentLabelsPatchSHA256: String(repeating: "b", count: 64),
             existentialMetatypeConformancesPatchSHA256: String(repeating: "f", count: 64),
+            noncopyableTypeCastsPatchSHA256: String(repeating: "1", count: 64),
+            noncopyableForcedCastsPatchSHA256: String(repeating: "2", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),

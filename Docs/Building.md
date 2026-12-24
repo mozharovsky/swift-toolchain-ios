@@ -199,8 +199,15 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
 
 This check compiles `Tests/CodegenTests/ExistentialMetatypeCasts.swift` with the packaged simulator
 compiler for arm64 iOS and for WebAssembly, with `-O` and with `-Osize`. A compiler without
-`ExistentialMetatypeConformances.patch` crashes on the casts in the file. The check uses the inputs
-of the arm64 object check. Also set `TOOLCHAIN_TEST_WASM_SDK` to the `wasm32-unknown-wasip1`
+`ExistentialMetatypeConformances.patch` crashes on the casts in the file.
+
+The check also builds the programs in the same directory whose names start with `Noncopyable`, links
+them, and runs them on both targets. Two programs must end normally with the patches for casts of
+noncopyable types. The forced cast must trap. The programs whose casts only the runtime decides must
+trap at the copy.
+
+The check reads the iOS Simulator SDK of the selected Xcode. Its other inputs are those of the arm64
+object check. Also set `TOOLCHAIN_TEST_WASM_SDK` to the `wasm32-unknown-wasip1`
 directory of the pinned WASM SDK.
 
 ```sh

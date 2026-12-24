@@ -1,0 +1,21 @@
+The optimizer replaces a forced cast to an existential metatype without a check of Copyable and
+Escapable. A noncopyable source has no conformance to Copyable, and the compiler ends with an
+assertion. This patch keeps the cast, so the program traps when it runs.
+
+Origin: written for this repository. Swift's main branch had the same code on 24 December 2026.
+Apply it after ExistentialMetatypeConformances.patch, which collects the conformances.
+
+--- a/SwiftCompilerSources/Sources/Optimizer/InstructionSimplification/SimplifyCheckedCast.swift
++++ b/SwiftCompilerSources/Sources/Optimizer/InstructionSimplification/SimplifyCheckedCast.swift
+@@ -92,6 +92,11 @@
+     
+     let builder = Builder(before: self, context)
+     let conformances = sourceInstanceType.collectExistentialConformances(existentialType: targetInstanceType)
++    // The existential type also requires Copyable and Escapable, which a noncopyable type does not
++    // have. The runtime decides such a cast.
++    guard conformances.allSatisfy({ $0.isValid }) else {
++      return
++    }
+     let iemt = builder.createInitExistentialMetatype(metatype: operand.value, existentialType: self.type, conformances: conformances)
+     self.replace(with: iemt, context)
+   }   

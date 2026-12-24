@@ -1,0 +1,60 @@
+The optimizer treats a cast of a noncopyable type to a copyable existential type or to its metatype
+as successful. Generic code can then copy a value that must have one owner. This patch lets such a
+cast fail when the source is concrete, and leaves the decision to the runtime when it is not.
+
+Origin: the changes of swiftlang/swift#92719 (ad688b6a0c) and swiftlang/swift#94854 to the cast
+classifier. The parts of #92719 in IRGen and Sema are left out. The branch release/6.5.x contains
+#92719. Remove each part when the pinned revision contains it.
+
+--- a/lib/SIL/Utils/DynamicCasts.cpp
++++ b/lib/SIL/Utils/DynamicCasts.cpp
+@@ -89,6 +89,24 @@
+   return e;
+ }
+ 
++static bool sourceCanInhabitExistential(CanType source, CanType target) {
++  assert(target.isExistentialType() && "target should be an existential type");
++
++  // Non-concrete types cannot be judged here.
++  if (source.isAnyExistentialType() || source->hasArchetype() ||
++      source->hasTypeParameter() || source->hasOpaqueArchetype())
++    return true;
++
++  // Copyable/Escapable targets require Copyable/Escapable source
++  if (source->isNoncopyable() && !target->isNoncopyable())
++    return false;
++  if (!source->isEscapable() && target->isEscapable())
++    return false;
++
++  // Otherwise, we cannot judge.
++  return true;
++}
++
+ /// Try to classify a conversion from non-existential type
+ /// into an existential type by performing a static check
+ /// of protocol conformances if it is possible.
+@@ -100,6 +118,10 @@
+ 
+   if (source == target)
+     return DynamicCastFeasibility::WillSucceed;
++
++  // Reject putting a concrete ~C/~E into a regular (C&E) existential
++  if (!sourceCanInhabitExistential(source, target))
++    return DynamicCastFeasibility::WillFail;
+ 
+   auto *TargetProtocol = cast_or_null<ProtocolDecl>(target.getAnyNominal());
+   if (!TargetProtocol)
+@@ -119,6 +141,13 @@
+     if (!matchesActorIsolation(conformance, function))
+       return DynamicCastFeasibility::MaySucceed;
+ 
++    auto &ctx = TargetProtocol->getASTContext();
++    for (auto ip : InvertibleProtocolSet::allKnown()) {
++      auto *invertibleProto = ctx.getProtocol(getKnownProtocolKind(ip));
++      if (invertibleProto && !checkConformance(source, invertibleProto))
++        return DynamicCastFeasibility::MaySucceed;
++    }
++
+     return DynamicCastFeasibility::WillSucceed;
+   }
+ 

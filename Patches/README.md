@@ -71,6 +71,25 @@ types, so `any Hashable` also requires `Copyable`, and the compiler crashes on t
 conformance. The patched optimizer lists the conformance to every protocol of the existential type.
 Remove the patch when the pinned revision contains the fix.
 
+`NoncopyableTypeCasts.patch` applies to the same Swift revision. It changes how the optimizer decides
+a cast to a copyable existential type or its metatype, such as `Ticket.self as? any Maker.Type` for
+a noncopyable `Ticket`. The unpatched optimizer accepts the cast if `Maker` permits noncopyable
+types. Generic code then copies the value and destroys it twice. The patch combines the changes of
+swiftlang/swift#92719 and swiftlang/swift#94854 to `DynamicCasts.cpp`. Remove each part when the
+pinned revision contains it.
+
+`NoncopyableForcedCasts.patch` applies to the result of `ExistentialMetatypeConformances.patch`. The
+optimizer ends with an assertion on `Ticket.self as! any Maker.Type`, because the type has no
+conformance to `Copyable`. The patch keeps the cast, and the program traps there. It has no
+counterpart in Swift. Remove it when the optimizer of the pinned revision checks the conformances.
+
+The two patches do not cover a cast that only the runtime decides. The type then comes from an
+existential metatype, or from a generic parameter in code without optimization. Swift's runtime
+never checks `Copyable`, and on iOS it is part of the system. Such a cast succeeds, and the program
+traps when it copies the value. The
+[existential metatype check](../Docs/Building.md#existential-metatype-check) has a program for each
+case. The optimizer can also remove the copy, and the program then runs with one value.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

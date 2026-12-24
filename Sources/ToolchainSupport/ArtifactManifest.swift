@@ -47,6 +47,18 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// `Int.self as? any Hashable.Type`. Consumers that run the compiler in their own process can
     /// require it.
     package let existentialMetatypeConformancesPatchSHA256: String?
+    /// The identity of the optimizer fix for casts of noncopyable types, absent from releases
+    /// before the patch.
+    ///
+    /// Optimizing compilers without this patch accept a cast of a noncopyable type to a copyable
+    /// existential metatype. Generic code can then copy a value that must have one owner.
+    package let noncopyableTypeCastsPatchSHA256: String?
+    /// The identity of the optimizer fix for forced casts of noncopyable types, absent from
+    /// releases before the patch.
+    ///
+    /// Optimizing compilers without this patch crash on such a cast. Consumers that run the
+    /// compiler in their own process can require it.
+    package let noncopyableForcedCastsPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -169,6 +181,12 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let existentialMetatypeConformancesPatchSHA256 {
             try CompilerArtifact.validateChecksum(existentialMetatypeConformancesPatchSHA256)
+        }
+        if let noncopyableTypeCastsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(noncopyableTypeCastsPatchSHA256)
+        }
+        if let noncopyableForcedCastsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(noncopyableForcedCastsPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)
