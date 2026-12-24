@@ -20,7 +20,7 @@ public func caller(_ count: Int) {
 
 /// A requirement whose thunk contains an inlined call.
 public protocol Worker {
-    /// Does the work.
+    /// Makes the compiler write the thunk that `InlinedCallFiles.cmake` checks.
     func work()
 }
 

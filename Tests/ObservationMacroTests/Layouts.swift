@@ -11,7 +11,7 @@ import Observation
 /// A class whose observers have different layouts before the call at the marked line.
 ///
 /// The macro moves the observers into its expansion. The compiler still has to place each call at
-/// the line in this file.
+/// the line in this file. `ObservationMacroPaths.cmake` checks this for each property.
 @Observable final class Layouts {
     /// The marked call is the first statement.
     var plain = 0 {
