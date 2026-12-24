@@ -31,7 +31,7 @@
 /// The rest of the argument is a prefix, for example `-bridge-objc-selector-prefix=app_`. It starts
 /// with an ASCII letter or an underscore and contains only ASCII letters, digits, and underscores.
 /// swift_compiler_frontend and swift_compiler_annotate fail for any other prefix. The new selector
-/// of `tap:` is then `app_`, 16 hexadecimal digits, and `_tap:`. The digits are a hash of the
+/// of `tap:` is then `app_`, 32 hexadecimal digits, and `_tap:`. The digits are a hash of the
 /// method's Swift type. A framework that asks an object for the method `tap:` no longer finds the
 /// program's method, and two methods with different types never share a selector.
 ///

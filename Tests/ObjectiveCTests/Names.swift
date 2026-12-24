@@ -67,10 +67,10 @@ func properties(of type: AnyClass) -> [String] {
     return (0 ..< Int(count)).map { String(cString: property_getName(properties[$0])) }
 }
 
-/// Whether a selector is the prefix, 16 hexadecimal digits, and an old selector.
+/// Whether a selector is the prefix, 32 hexadecimal digits, and an old selector.
 func isNew(_ selector: String, for old: String) -> Bool {
-    let digits = selector.dropFirst(4).prefix(16)
-    return selector == "app_\(digits)_\(old)" && digits.count == 16
+    let digits = selector.dropFirst(4).prefix(32)
+    return selector == "app_\(digits)_\(old)" && digits.count == 32
         && digits.allSatisfy { $0.isHexDigit && !$0.isUppercase }
 }
 
@@ -104,10 +104,11 @@ enum Program {
         )
         precondition(Set(selectors(of: LateDelegate.self)) == [challenge, "init"])
         precondition(selectors(of: LoudObserver.self).contains("parserDidStartDocument:"))
+        checkInheritedDelegate()
 
         let title = #selector(Base.title)
         precondition(isNew(NSStringFromSelector(title), for: "title"))
-        precondition(selectors(of: Derived.self) == [NSStringFromSelector(title), "init"])
+        precondition(Set(selectors(of: Derived.self)) == [NSStringFromSelector(title), "init"])
         precondition(Derived().title() == "derived" && Derived().responds(to: title))
         // Two methods with one name and different types have different selectors.
         precondition(#selector(Other.title) != title)

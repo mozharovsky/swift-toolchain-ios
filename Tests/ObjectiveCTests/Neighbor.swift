@@ -9,6 +9,15 @@ import Foundation
 /// `NSArray` implements the requirement.
 extension NSArray: Sized {}
 
+/// A protocol whose requirement `Operation` implements with its own method.
+@objc protocol Startable {
+    /// The requirement keeps its selector because of `Operation`.
+    func start()
+}
+
+/// `Operation` implements the requirement.
+extension Operation: Startable {}
+
 /// A protocol that only classes of the program adopt.
 @objc protocol Finishing {
     /// No class implements this requirement.
