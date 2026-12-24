@@ -106,6 +106,18 @@ A method keeps its selector in these cases.
 - It is a class method that key-value observing finds by a property's name, such as
   `keyPathsForValuesAffectingTotal()`.
 
+An imported method can implement a requirement of the program, as the one of `UILabel` does for
+`text` when `UILabel` adopts the protocol. The requirement then keeps its selector, and a class of
+the program that implements `text` needs the same one. Its superclass can have a hidden method with
+that selector. If the class is an imported class or below one, and the method has no other reason to
+keep the selector, the method gets the selector `app_kept_text`. The requirement and its callers
+keep `text`.
+
+The embedding application asks the runtime whether the imported class has a method with the old
+selector. If it has none, the application writes the old selector in the class and in every selector
+reference of the program. If it has one, the program must not run. Without this step, a call through
+the protocol does not find the method.
+
 A property keeps its name, so `#keyPath` and key paths do not change. Only its accessors have new
 selectors. Key-value coding and observing look for accessors by the property's name, and observing
 overrides the setter in a subclass of its own. The embedding application therefore gives such an
@@ -120,8 +132,9 @@ With this argument, the bridge reports an error in these cases.
 - Methods need one selector, and other modules of the program already gave them two.
 - An optional requirement keeps its selector, for example because `UILabel` implements it with its
   own `text`. Another imported class, or a class below one, adopts the protocol without such a
-  method. That class can have a hidden method with the selector and other types. A requirement that
-  an SDK protocol declares too is allowed.
+  method. That class can have a hidden method with the selector and other types. The application
+  cannot check it, because a mark such as `app_kept_text` needs a method. A requirement that an SDK
+  protocol declares too is allowed.
 
 The prefix starts with an ASCII letter or an underscore and contains only ASCII letters, digits, and
 underscores. The bridge refuses any other prefix. The modules of one program need the same prefix.

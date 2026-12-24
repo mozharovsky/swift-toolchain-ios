@@ -22,6 +22,12 @@ namespace swift_toolchain {
 /// them. The accessors of an `@NSManaged` property also keep theirs, and so do the methods that
 /// key-value observing finds by the name of a property.
 ///
+/// A method can keep its selector only because an imported method implements the same requirement
+/// of the program. If its class is an imported class or below one, that class can have a hidden
+/// method with the selector. The new selector of such a method is the prefix, `kept_`, and the old
+/// selector. The embedding application gives it the old one if the imported class has no method
+/// with it.
+///
 /// The function reports an error in these cases. If the instance has primary files, it reports only
 /// the errors in these files.
 ///

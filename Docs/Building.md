@@ -182,9 +182,9 @@ This check runs the packaged simulator compiler with the
 the annotation must report errors at these lines and nowhere else. The check also annotates
 `Adopters.swift` beside `Neighbor.swift`, which has errors of its own, and none of them may appear.
 
-`Names.swift`, `MoreNames.swift`, and `Delegates.swift` are a program that inspects its own
-selectors. The check builds it as one module with `-O` and file by file without optimization, links
-it, and runs it.
+`Names.swift`, `MoreNames.swift`, `KeptNames.swift`, and `Delegates.swift` are a program that
+inspects its own selectors. The check builds it as one module with `-O` and file by file without
+optimization, links it, and runs it.
 
 The check reads the iOS Simulator SDK of the selected Xcode. Its other inputs are those of the arm64
 object check, and the same configuration registers it with CTest.

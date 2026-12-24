@@ -44,6 +44,11 @@
 /// they find, in the class and in every selector reference of the program together. If it only adds
 /// an accessor to the class, observers do not hear a change that the program's own code makes.
 ///
+/// The selector `app_kept_tap:` marks a method that needs the selector `tap:` for a protocol of the
+/// program, while its imported superclass can have a hidden method with it. The embedding
+/// application writes `tap:` if the runtime finds no such method in the imported class. Otherwise
+/// the program must not run.
+///
 /// swift_compiler_frontend and swift_compiler_annotate report an error in the cases that the
 /// documentation of the bridge lists. Completion ignores the argument.
 #define SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "-bridge-objc-selector-prefix="

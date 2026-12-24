@@ -172,6 +172,11 @@ bool haveFittingTypes(const Method *first, const Method *second, swift::Type sel
          fit(left->getResult(), right->getResult());
 }
 
+/// Whether a method is a requirement of an SDK protocol.
+bool isSDKRequirement(const Method *method) {
+  return method->getDeclContext()->getSelfProtocolDecl() && !isOutsideSDK(method);
+}
+
 /// A class that adopts a protocol without a method for one of its optional requirements.
 struct MissingMethod {
   /// The requirement, or its getter.
@@ -195,6 +200,9 @@ public:
   /// The optional requirements that classes below an imported class do not implement. The protocols
   /// are outside the SDK.
   std::vector<MissingMethod> missing;
+
+  /// The methods that implement a requirement of an SDK protocol for their own class.
+  llvm::SmallPtrSet<const Method *, 8> implementingSDK;
 
   /// Adds the methods and conformances that a walk of a file collected.
   void add(const MethodCollector &file) {
@@ -248,6 +256,9 @@ private:
       for (auto *requirement : requirements(conformance->getProtocol(), *method)) {
         if (haveFittingTypes(method, requirement, self)) {
           connect(method, requirement, method->getLoc());
+          if (isSDKRequirement(requirement)) {
+            implementingSDK.insert(method);
+          }
         }
       }
     }
@@ -279,6 +290,10 @@ private:
       append(witness, implementing);
       for (auto [one, other] : llvm::zip(required, implementing)) {
         connect(one, other, conformance.getRootConformance()->getLoc());
+        if (isSDKRequirement(one) && other->getDeclContext()->getSelfNominalTypeDecl() ==
+                                         conformance.getDeclContext()->getSelfNominalTypeDecl()) {
+          implementingSDK.insert(other);
+        }
         all.push_back(other);
       }
     }
@@ -381,7 +396,7 @@ public:
     bool hasConflict = false;
     for (const auto *member : members) {
       const swift::ObjCSelector name = member->getObjCSelector();
-      if (!isInProgram(member) && hasPrefix(name)) {
+      if (!isInProgram(member) && hasPrefix(name) && !hasMark(name)) {
         hasConflict |= assigned && *assigned != name;
         assigned = name;
       }
@@ -391,7 +406,10 @@ public:
     // Swift gives an override the selector of the method in the other module.
     for (const auto *member : members) {
       const swift::ObjCSelector name = member->getObjCSelector();
-      if (isInProgram(member) && hasPrefix(name) && assigned != name) {
+      if (isInProgram(member) && hasPrefix(name) &&
+          llvm::none_of(members, [&](const Method *other) {
+            return !isInProgram(other) && other->getObjCSelector() == name;
+          })) {
         report(declarationOf(*member)->getLoc(),
                "Objective-C names that start with '" + prefix.str() +
                    "' are reserved; give the declaration another name");
@@ -419,10 +437,31 @@ public:
         name = std::move(candidate);
       }
     }
-    const swift::ObjCSelector old = members.front()->getObjCSelector();
-    llvm::SmallVector<swift::Identifier, 4> pieces(old.getSelectorPieces());
-    pieces.front() = context.getIdentifier((prefix + name + "_" + pieces.front().str()).str());
-    return swift::ObjCSelector(context, old.getNumArgs(), pieces);
+    return extended(members.front()->getObjCSelector(), name + "_");
+  }
+
+  /// Returns the marked selector of a method that keeps its selector only because of its group.
+  ///
+  /// The class of the method is an imported class or below one, and it can have a hidden method
+  /// with the selector. Only the runtime knows that method, so the embedding application decides.
+  ///
+  /// \param groups The groups, one of which keeps its selector and has the method.
+  /// \returns The selector, or std::nullopt if the method needs no mark.
+  std::optional<swift::ObjCSelector> markedSelector(const Method &method,
+                                                    const SelectorGroups &groups) const {
+    if (keepsSelector(method) || hasMark(method.getObjCSelector()) ||
+        !hasImportedAncestor(method.getDeclContext()->getSelfClassDecl())) {
+      return std::nullopt;
+    }
+    // The SDK declares the types if the method overrides an imported one or implements a
+    // requirement of an SDK protocol, also through a method that it overrides.
+    for (const Method *one = &method; one; one = one->getOverriddenDecl()) {
+      if (groups.implementingSDK.contains(one) ||
+          (!isInProgram(one) && !hasMark(one->getObjCSelector()))) {
+        return std::nullopt;
+      }
+    }
+    return extended(method.getObjCSelector(), mark);
   }
 
   /// Reports a missing method if its requirement keeps its selector.
@@ -434,9 +473,7 @@ public:
   /// \param members The group of the requirement.
   void check(const MissingMethod &missing, llvm::ArrayRef<Method *> members) {
     if (llvm::none_of(members, [&](const Method *member) { return keepsSelector(*member); }) ||
-        llvm::any_of(members, [](const Method *member) {
-          return member->getDeclContext()->getSelfProtocolDecl() && !isOutsideSDK(member);
-        })) {
+        llvm::any_of(members, isSDKRequirement)) {
       return;
     }
     const auto *type = missing.conformance->getDeclContext()->getSelfClassDecl();
@@ -452,6 +489,8 @@ public:
   }
 
 private:
+  /// The text between the prefix and the old selector of a marked method.
+  static constexpr llvm::StringLiteral mark = "kept_";
   /// The compiler instance of the program.
   swift::CompilerInstance &instance;
   /// The compiler instance's AST context.
@@ -474,7 +513,20 @@ private:
     return isInProgram(&method)
                ? declarationOf(method)->getAttrs().hasAttribute<swift::NSManagedAttr>() ||
                      describesKey(method)
-               : !hasPrefix(method.getObjCSelector());
+               : !hasPrefix(method.getObjCSelector()) || hasMark(method.getObjCSelector());
+  }
+
+  /// Whether a selector belongs to a marked method.
+  bool hasMark(swift::ObjCSelector selector) const {
+    llvm::StringRef name = selector.getSelectorPieces().front().str();
+    return name.consume_front(prefix) && name.starts_with(mark);
+  }
+
+  /// Returns a selector with the prefix and a text before it.
+  swift::ObjCSelector extended(swift::ObjCSelector selector, llvm::StringRef text) const {
+    llvm::SmallVector<swift::Identifier, 4> pieces(selector.getSelectorPieces());
+    pieces.front() = context.getIdentifier((prefix + text + pieces.front().str()).str());
+    return swift::ObjCSelector(context, selector.getNumArgs(), pieces);
   }
 
   /// Whether a selector starts with the prefix.
@@ -535,11 +587,11 @@ std::vector<std::pair<Method *, swift::ObjCSelector>> chooseSelectors(const Sele
       continue;
     }
     const llvm::SmallVector<Method *, 4> members = membersOf(group->getData());
-    if (const auto selector = renaming.selector(members, locations.lookup(group->getData()))) {
-      for (auto *member : members) {
-        if (isInProgram(member)) {
-          changes.emplace_back(member, *selector);
-        }
+    const auto shared = renaming.selector(members, locations.lookup(group->getData()));
+    for (auto *member : members) {
+      const auto selector = shared ? shared : renaming.markedSelector(*member, groups);
+      if (isInProgram(member) && selector) {
+        changes.emplace_back(member, *selector);
       }
     }
   }

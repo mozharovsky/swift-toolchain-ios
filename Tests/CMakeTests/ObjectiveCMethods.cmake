@@ -159,8 +159,10 @@ function(run_program optimization)
   endif()
 endfunction()
 
-# The second build compiles each file on its own. Both compilations must choose the same selectors.
-run_program(O "Whole|Names|MoreNames|Delegates")
-run_program(Onone "First|-primary-file|Names|MoreNames|Delegates"
-  "Second|Names|-primary-file|MoreNames|Delegates" "Third|Names|MoreNames|-primary-file|Delegates")
+# The second build compiles each file on its own. All compilations must choose the same selectors.
+run_program(O "Whole|Names|MoreNames|KeptNames|Delegates")
+run_program(Onone "First|-primary-file|Names|MoreNames|KeptNames|Delegates"
+  "Second|Names|-primary-file|MoreNames|KeptNames|Delegates"
+  "Third|Names|MoreNames|-primary-file|KeptNames|Delegates"
+  "Fourth|Names|MoreNames|KeptNames|-primary-file|Delegates")
 message(STATUS "The packaged compiler refuses unchecked calls and gives methods new selectors.")

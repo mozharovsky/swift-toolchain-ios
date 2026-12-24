@@ -37,3 +37,9 @@ class LateDelegate: EmptyDelegate {
 
 /// A class that leaves out the requirement.
 class QuietObserver: NSObject, ParserObserver {}
+
+/// A class that implements the requirement.
+class LoudObserver: NSObject, ParserObserver {
+    /// The SDK looks for this method.
+    func parserDidStartDocument(_: XMLParser) {}
+}
