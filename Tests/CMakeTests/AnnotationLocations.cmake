@@ -1,6 +1,7 @@
 # The check annotates a file with the packaged simulator compiler in a booted iOS Simulator. The
 # file has two properties with a macro that copies them. The compiler reports a warning in each
-# property and in each copy, and the annotation must place all four in the file.
+# property and in each copy. The annotation must place all four in the file and name the code that
+# the macro copied.
 foreach(input TOOLCHAIN_TEST_FRAMEWORKS TOOLCHAIN_TEST_SIMULATOR TOOLCHAIN_BOOTSTRAP_ROOT)
   if(NOT DEFINED ${input} OR "${${input}}" STREQUAL "")
     message(FATAL_ERROR "Set ${input} to run the annotation location check.")
@@ -62,7 +63,16 @@ offset_after(closure "line: 15" "old()")
 offset_after(line "    1\n" "}")
 math(EXPR line "${line} + 1")
 
-set(expected "offset ${property}" "macroOffset ${macro}" "offset ${closure}" "offset ${line}")
+# The macro copies the first property with its attribute.
+string(FIND "${source}" "    /// The copy names the closing brace" end)
+string(SUBSTRING "${source}" ${macro} -1 code)
+math(EXPR length "${end} - ${macro}")
+string(SUBSTRING "${code}" 0 ${length} code)
+string(STRIP "${code}" code)
+string(LENGTH "${code}" length)
+
+set(expected "offset ${property}" "macroOffset ${macro} macroCode ${macro}+${length}"
+  "offset ${closure}" "offset ${line}")
 set(actual "")
 string(JSON count LENGTH "${document}" diagnostics)
 if(count GREATER 0)
@@ -80,6 +90,11 @@ if(count GREATER 0)
         string(APPEND place "${key} ${value} ")
       endif()
     endforeach()
+    string(JSON start ERROR_VARIABLE absent GET "${document}" diagnostics ${index} macroCode offset)
+    if(NOT absent)
+      string(JSON length GET "${document}" diagnostics ${index} macroCode length)
+      string(APPEND place "macroCode ${start}+${length}")
+    endif()
     string(STRIP "${place}" place)
     if(place STREQUAL "")
       set(place "no place")

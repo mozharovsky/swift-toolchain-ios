@@ -1,4 +1,6 @@
 #include "CompilerBackend.h"
+#include "ObjectiveCChecks.h"
+#include "ObjectiveCNames.h"
 #include "SemanticSupport.h"
 #include "SwiftCompilerBridge.h"
 #include "swift/AST/Attr.h"
@@ -99,30 +101,34 @@ std::optional<unsigned> reportedOffset(const swift::SourceManager &sourceManager
   return std::min(*start + column - 1, *end);
 }
 
-/// Finds the macro in the primary file whose expansion contains a location.
+/// Writes the macro in the primary file whose expansion contains a diagnostic.
 ///
-/// An expansion can use macros itself, so the search continues until it reaches the primary file.
+/// Nothing is written if the diagnostic is in no expansion of the primary file.
 ///
+/// \param json The writer inside the diagnostic's object.
 /// \param sourceManager The compiler instance's source manager.
 /// \param location The diagnostic's location, which may be invalid.
 /// \param buffer The primary file's buffer.
-/// \returns The UTF-8 byte offset of the attribute or of the macro expression, or std::nullopt if
-/// the location is in no expansion of the primary file.
-std::optional<unsigned> macroOffset(const swift::SourceManager &sourceManager,
-                                    swift::SourceLoc location, unsigned buffer) {
-  while (location.isValid()) {
-    const unsigned current = sourceManager.findBufferContainingLoc(location);
-    if (current == buffer) {
-      return sourceManager.getLocOffsetInBuffer(location, buffer);
-    }
-    const swift::GeneratedSourceInfo *info = sourceManager.getGeneratedSourceInfo(current);
-    if (!info) {
-      return std::nullopt;
-    }
-    location = info->attachedMacroCustomAttr ? info->attachedMacroCustomAttr->AtLoc
-                                             : info->originalSourceRange.getStart();
+void writeMacro(llvm::json::OStream &json, const swift::SourceManager &sourceManager,
+                swift::SourceLoc location, unsigned buffer) {
+  const swift_toolchain::ProgramPlace place =
+      swift_toolchain::programPlace(sourceManager, location);
+  if (place.location.isInvalid() || place.location == location ||
+      sourceManager.findBufferContainingLoc(place.location) != buffer) {
+    return;
   }
-  return std::nullopt;
+  json.attribute("macroOffset",
+                 static_cast<int64_t>(sourceManager.getLocOffsetInBuffer(place.location, buffer)));
+  if (place.macroCode.isInvalid() ||
+      sourceManager.findBufferContainingLoc(place.macroCode.Start) != buffer) {
+    return;
+  }
+  const auto code = swift::Lexer::getCharSourceRangeFromSourceRange(sourceManager, place.macroCode);
+  json.attributeObject("macroCode", [&] {
+    json.attribute("offset", static_cast<int64_t>(
+                                 sourceManager.getLocOffsetInBuffer(code.getStart(), buffer)));
+    json.attribute("length", static_cast<int64_t>(code.getByteLength()));
+  });
 }
 
 /// Whether a reference's text starts like an identifier, which excludes operators and brackets.
@@ -254,6 +260,14 @@ swift_toolchain::runAnnotation(const swift_toolchain::AnnotationRequest &request
   if (cancelled(cancellation)) {
     return cancelledResult();
   }
+  const auto checksStart = std::chrono::steady_clock::now();
+  if (request.options.checksCalls) {
+    checkObjectiveCCalls(instance);
+  }
+  if (request.options.selectorPrefix) {
+    checkObjectiveCNames(instance, request.options.selectorPrefix);
+  }
+  const double checksMilliseconds = millisecondsSince(checksStart);
   const auto primaryFiles = instance.getPrimarySourceFiles();
   if (primaryFiles.size() != 1) {
     return {1, true, statusDocument("failure", "The primary file was not type-checked.")};
@@ -322,8 +336,8 @@ swift_toolchain::runAnnotation(const swift_toolchain::AnnotationRequest &request
           json.attribute("message", diagnostic.message);
           if (const auto offset = reportedOffset(sourceManager, diagnostic.location, bufferID)) {
             json.attribute("offset", static_cast<int64_t>(*offset));
-          } else if (const auto macro = macroOffset(sourceManager, diagnostic.location, bufferID)) {
-            json.attribute("macroOffset", static_cast<int64_t>(*macro));
+          } else {
+            writeMacro(json, sourceManager, diagnostic.location, bufferID);
           }
         });
       }
@@ -331,6 +345,7 @@ swift_toolchain::runAnnotation(const swift_toolchain::AnnotationRequest &request
     json.attributeObject("timingsMs", [&] {
       json.attribute("setup", setupMilliseconds);
       json.attribute("typeCheck", typeCheckMilliseconds);
+      json.attribute("objc", checksMilliseconds);
       json.attribute("walk", walkMilliseconds);
       json.attribute("sil", silMilliseconds);
     });

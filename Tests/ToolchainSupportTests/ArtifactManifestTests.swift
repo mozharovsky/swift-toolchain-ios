@@ -228,10 +228,10 @@ struct ArtifactManifestTests {
     ///
     /// - Parameter version: A bridge ABI version.
     /// - Throws: Fixture loading or JSON conversion fails, or a supported version fails validation.
-    @Test(arguments: [1, 2, 3, 4, 0])
+    @Test(arguments: [1, 2, 3, 4, 5, 0])
     func checksBridgeABI(version: Int) throws {
         let manifest = try Self.modified { object in object["bridgeABI"] = version }
-        if (1 ... 3).contains(version) {
+        if (1 ... 4).contains(version) {
             try manifest.validate()
         } else {
             #expect(throws: ToolchainError.self) { try manifest.validate() }

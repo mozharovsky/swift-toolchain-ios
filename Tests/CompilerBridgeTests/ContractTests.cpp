@@ -64,6 +64,20 @@ void checkOwnershipAndRecovery() {
   swift_compiler_release(nullptr);
 }
 
+/// The bridge reads its own arguments, and the backend receives the others in their order.
+void checkObjectiveCArguments() {
+  const char *arguments[] = {SWIFT_COMPILER_CHECK_OBJC_CALLS, "print-options", "first",
+                             SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "app_", "second"};
+  auto all = swift_compiler_frontend(5, arguments);
+  auto none = swift_compiler_frontend(2, arguments + 1);
+  expect(all.exitCode == 0 && std::string(all.message) == "checks, app_, first, second",
+         "The frontend lost an argument or an option.");
+  expect(none.exitCode == 0 && std::string(none.message) == "no checks, no prefix, first",
+         "The frontend kept an option of an earlier call.");
+  release(all);
+  release(none);
+}
+
 /// All three native entry points must share one lock because their upstream state is shared.
 void checkSerialization() {
   std::atomic<bool> start{false};
@@ -145,6 +159,14 @@ void checkCompletion() {
          "A completion lost its cursor or result.");
   release(success);
 
+  const char *options[] = {SWIFT_COMPILER_CHECK_OBJC_CALLS, "valid"};
+  auto ignoring = completionRequest(14, options, "let a = 1");
+  ignoring.argumentCount = 2;
+  auto ignored = swift_compiler_complete(&ignoring);
+  expect(documentContains(ignored, "\"arguments\":1}"),
+         "A completion received an argument of the bridge.");
+  release(ignored);
+
   const int before = test_backend::callCount();
   swift_compiler_cancel_completion(11);
   auto early = completionRequest(11, arguments, "let a = 1");
@@ -214,6 +236,54 @@ void checkAnnotationValidation() {
   expect(test_backend::callCount() == before, "An invalid annotation reached the backend.");
 }
 
+/// A prefix that no identifier starts with never reaches the backend.
+void checkSelectorPrefixes() {
+  const int before = test_backend::callCount();
+  for (const char *option :
+       {SWIFT_COMPILER_OBJC_SELECTOR_PREFIX, SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "1a_",
+        SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "a-", SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "a:",
+        SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "\xC3\xA9_"}) {
+    const char *arguments[] = {"valid", option};
+    auto compiled = swift_compiler_frontend(2, arguments);
+    auto request = annotationRequest(44, arguments, "let a = 1");
+    request.argumentCount = 2;
+    auto annotated = swift_compiler_annotate(&request);
+    for (const auto &result : {compiled, annotated}) {
+      expect(result.exitCode == 1 && result.canRunAgain &&
+                 documentContains(result, SWIFT_COMPILER_OBJC_SELECTOR_PREFIX " must start with"),
+             "An invalid prefix was accepted.");
+    }
+    release(compiled);
+    release(annotated);
+  }
+  expect(test_backend::callCount() == before, "An invalid prefix reached the backend.");
+
+  const char *valid[] = {"valid", SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "_A9"};
+  auto result = swift_compiler_frontend(2, valid);
+  expect(result.exitCode == 0, "A valid prefix was refused.");
+  release(result);
+}
+
+/// A call that has only options of the bridge has no argument for the compiler.
+void checkOptionsWithoutArguments() {
+  const int before = test_backend::callCount();
+  const char *options[] = {SWIFT_COMPILER_CHECK_OBJC_CALLS,
+                           SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "app_"};
+  auto completion = completionRequest(45, options, "let a = 1");
+  completion.argumentCount = 2;
+  auto annotation = annotationRequest(46, options, "let a = 1");
+  annotation.argumentCount = 2;
+  for (const auto &result :
+       {swift_compiler_frontend(2, options), swift_compiler_complete(&completion),
+        swift_compiler_annotate(&annotation)}) {
+    expect(result.exitCode == 1 && result.canRunAgain && documentContains(result, "is incomplete."),
+           "A call without a compiler argument was accepted.");
+    release(result);
+  }
+  expect(test_backend::callCount() == before,
+         "A call without a compiler argument reached the backend.");
+}
+
 /// Annotation forwards the source and honors the cancellation that it shares with completion.
 void checkAnnotation() {
   const char *arguments[] = {"valid"};
@@ -221,7 +291,16 @@ void checkAnnotation() {
   auto success = swift_compiler_annotate(&request);
   expect(success.exitCode == 0 && documentContains(success, "\"sourceLength\":9"),
          "An annotation lost its source or result.");
+  const char *options[] = {"valid", SWIFT_COMPILER_CHECK_OBJC_CALLS,
+                           SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "app_"};
+  auto checking = annotationRequest(43, options, "let a = 1");
+  checking.argumentCount = 3;
+  auto checked = swift_compiler_annotate(&checking);
+  expect(documentContains(success, "\"options\":\"no checks, no prefix\"") &&
+             documentContains(checked, "\"arguments\":1,\"options\":\"checks, app_\""),
+         "An annotation lost an option for the Objective-C methods.");
   release(success);
+  release(checked);
 
   const int before = test_backend::callCount();
   swift_compiler_cancel_completion(41);
@@ -285,10 +364,13 @@ int main() {
          "The C ABI version differs.");
   checkArguments();
   checkOwnershipAndRecovery();
+  checkObjectiveCArguments();
   checkSerialization();
   checkCompletionValidation();
   checkCompletion();
   checkAnnotationValidation();
+  checkSelectorPrefixes();
+  checkOptionsWithoutArguments();
   checkAnnotation();
   checkStickyFailure();
   return failures.load() == 0 ? 0 : 1;

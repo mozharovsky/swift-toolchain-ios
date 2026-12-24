@@ -6,6 +6,8 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace {
 
@@ -96,6 +98,62 @@ bool validArguments(int32_t count, const char *const *arguments) {
   return true;
 }
 
+/// The compiler's arguments without the options that the bridge reads itself.
+struct FrontendArguments {
+  /// The remaining argument strings in their order, which the caller still owns.
+  std::vector<const char *> values;
+  /// The steps that the arguments turn on.
+  swift_toolchain::ObjectiveCOptions options;
+
+  /// Separates the options of the bridge from validated arguments.
+  FrontendArguments(int32_t count, const char *const *arguments) {
+    for (int32_t index = 0; index < count; ++index) {
+      if (std::strcmp(arguments[index], SWIFT_COMPILER_CHECK_OBJC_CALLS) == 0) {
+        options.checksCalls = true;
+      } else if (std::strncmp(arguments[index], SWIFT_COMPILER_OBJC_SELECTOR_PREFIX,
+                              std::strlen(SWIFT_COMPILER_OBJC_SELECTOR_PREFIX)) == 0) {
+        options.selectorPrefix =
+            arguments[index] + std::strlen(SWIFT_COMPILER_OBJC_SELECTOR_PREFIX);
+      } else {
+        values.push_back(arguments[index]);
+      }
+    }
+  }
+
+  /// The number of remaining arguments.
+  int32_t count() const {
+    return static_cast<int32_t>(values.size());
+  }
+
+  /// Whether an identifier can start with the prefix for the selectors. No prefix is valid too.
+  bool hasValidPrefix() const {
+    if (options.selectorPrefix == nullptr) {
+      return true;
+    }
+    const std::string_view prefix = options.selectorPrefix;
+    const auto isLetter = [](char character) {
+      return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+             character == '_';
+    };
+    return !prefix.empty() && isLetter(prefix.front()) &&
+           std::all_of(prefix.begin(), prefix.end(), [&](char character) {
+             return isLetter(character) || (character >= '0' && character <= '9');
+           });
+  }
+};
+
+/// The message for a prefix that no identifier can start with.
+constexpr const char *invalidPrefix =
+    "The value of " SWIFT_COMPILER_OBJC_SELECTOR_PREFIX
+    " must start with an ASCII letter or an underscore and contain only ASCII letters, digits, and "
+    "underscores.";
+
+/// The messages for a call without a compiler argument or another required value. A call that has
+/// only options of the bridge gets them too, because the backends read the first argument.
+constexpr const char *incompleteArguments = "The compiler argument list is incomplete.";
+constexpr const char *incompleteCompletion = "The completion request is incomplete.";
+constexpr const char *incompleteAnnotation = "The annotation request is incomplete.";
+
 /// Every native operation receives the same validation, serialization, and lifetime policy.
 template <typename Operation>
 SwiftCompilerResult invoke(int32_t count, const char *const *arguments, Operation operation) {
@@ -104,7 +162,7 @@ SwiftCompilerResult invoke(int32_t count, const char *const *arguments, Operatio
     return copyResult({1, false, "The compiler session cannot be reused. Restart the process."});
   }
   if (!validArguments(count, arguments)) {
-    return copyResult({1, true, "The compiler argument list is incomplete."});
+    return copyResult({1, true, incompleteArguments});
   }
   return copyResult(operation(count, arguments));
 }
@@ -116,7 +174,17 @@ uint32_t swift_compiler_abi_version(void) noexcept {
 }
 
 SwiftCompilerResult swift_compiler_frontend(int32_t count, const char *const *arguments) noexcept {
-  return invoke(count, arguments, swift_toolchain::runFrontend);
+  return invoke(count, arguments, [](int32_t count, const char *const *arguments) {
+    const FrontendArguments remaining(count, arguments);
+    if (!remaining.hasValidPrefix()) {
+      return swift_toolchain::BackendResult{1, true, invalidPrefix};
+    }
+    if (remaining.values.empty()) {
+      return swift_toolchain::BackendResult{1, true, incompleteArguments};
+    }
+    return swift_toolchain::runFrontend(remaining.count(), remaining.values.data(),
+                                        remaining.options);
+  });
 }
 
 SwiftCompilerResult swift_compiler_autolink(int32_t count, const char *const *arguments) noexcept {
@@ -137,8 +205,11 @@ swift_compiler_complete(const SwiftCompilerCompletionRequest *request) noexcept 
       !validArguments(request->argumentCount, request->arguments) || request->path == nullptr ||
       request->source == nullptr || request->offset > request->sourceLength ||
       request->maximumResults == 0) {
-    return copyResult(
-        {1, true, requestDocument("failure", "The completion request is incomplete.")});
+    return copyResult({1, true, requestDocument("failure", incompleteCompletion)});
+  }
+  const FrontendArguments arguments(request->argumentCount, request->arguments);
+  if (arguments.values.empty()) {
+    return copyResult({1, true, requestDocument("failure", incompleteCompletion)});
   }
   // A cursor inside a multibyte character would split the filter text and the replacement range.
   if (request->offset < request->sourceLength &&
@@ -153,8 +224,9 @@ swift_compiler_complete(const SwiftCompilerCompletionRequest *request) noexcept 
                        requestDocument("cancelled", "The completion request was cancelled.")});
   }
   const swift_toolchain::CompletionRequest backendRequest{
-      request->argumentCount, request->arguments, request->path,           request->source,
-      request->sourceLength,  request->offset,    request->maximumResults, request->cacheDirectory};
+      arguments.count(),       arguments.values.data(), request->path,
+      request->source,         request->sourceLength,   request->offset,
+      request->maximumResults, request->cacheDirectory};
   auto result = swift_toolchain::runCompletion(backendRequest, cancellation);
   endCancellable();
   return copyResult(result);
@@ -169,17 +241,23 @@ swift_compiler_annotate(const SwiftCompilerAnnotationRequest *request) noexcept 
   if (request == nullptr || request->requestID == 0 ||
       !validArguments(request->argumentCount, request->arguments) || request->path == nullptr ||
       request->source == nullptr) {
-    return copyResult(
-        {1, true, requestDocument("failure", "The annotation request is incomplete.")});
+    return copyResult({1, true, requestDocument("failure", incompleteAnnotation)});
+  }
+  const FrontendArguments arguments(request->argumentCount, request->arguments);
+  if (!arguments.hasValidPrefix()) {
+    return copyResult({1, true, requestDocument("failure", invalidPrefix)});
+  }
+  if (arguments.values.empty()) {
+    return copyResult({1, true, requestDocument("failure", incompleteAnnotation)});
   }
   auto cancellation = beginCancellable(request->requestID);
   if (!cancellation) {
     return copyResult({SWIFT_COMPILER_COMPLETION_CANCELLED, true,
                        requestDocument("cancelled", "The annotation request was cancelled.")});
   }
-  const swift_toolchain::AnnotationRequest backendRequest{request->argumentCount,
-                                                          request->arguments, request->path,
-                                                          request->source, request->sourceLength};
+  const swift_toolchain::AnnotationRequest backendRequest{
+      arguments.count(), arguments.values.data(), request->path,
+      request->source,   request->sourceLength,   arguments.options};
   auto result = swift_toolchain::runAnnotation(backendRequest, cancellation);
   endCancellable();
   return copyResult(result);

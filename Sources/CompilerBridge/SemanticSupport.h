@@ -2,6 +2,7 @@
 #define SWIFT_COMPILER_SEMANTIC_SUPPORT_H
 
 #include "swift/AST/PluginRegistry.h"
+#include "swift/Basic/SourceLoc.h"
 #include "swift/Frontend/Frontend.h"
 #include "swift/IDE/CodeCompletionResult.h"
 #include "llvm/ADT/SmallString.h"
@@ -65,6 +66,24 @@ std::string prepareSemanticInvocation(llvm::StringRef operation, int32_t count,
                                       swift::CompilerInvocation &invocation,
                                       llvm::SmallString<256> &target,
                                       std::unique_ptr<llvm::MemoryBuffer> &primaryBuffer);
+
+/// The place in a source file of the program that a location belongs to.
+struct ProgramPlace {
+  /// The location itself, or the start of the outermost macro whose expansion contains it.
+  swift::SourceLoc location;
+  /// The code that this macro can copy. It is the declaration that the macro is attached to with
+  /// its attributes, or the macro expression. The range is invalid if the location is in no
+  /// expansion.
+  swift::SourceRange macroCode;
+};
+
+/// Finds the place in a source file of the program that a location belongs to.
+///
+/// An expansion can use macros itself, so the search continues until it leaves every expansion.
+///
+/// \param sourceManager The compiler instance's source manager.
+/// \param location The location, which may be invalid.
+ProgramPlace programPlace(const swift::SourceManager &sourceManager, swift::SourceLoc location);
 
 } // namespace swift_toolchain
 

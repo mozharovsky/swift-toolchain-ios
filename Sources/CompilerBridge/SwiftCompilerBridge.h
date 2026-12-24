@@ -6,12 +6,52 @@
 
 /// Consumers compare this version before exchanging result storage with the library.
 ///
-/// Version 2 adds semantic completion and version 3 adds semantic annotation. The layouts of the
-/// earlier operations are unchanged.
-#define SWIFT_COMPILER_BRIDGE_ABI_VERSION 3u
+/// Version 2 adds semantic completion, version 3 adds semantic annotation, and version 4 adds the
+/// arguments SWIFT_COMPILER_CHECK_OBJC_CALLS and SWIFT_COMPILER_OBJC_SELECTOR_PREFIX. The layouts
+/// of the earlier operations are unchanged.
+#define SWIFT_COMPILER_BRIDGE_ABI_VERSION 4u
 
 /// The exit code of a completion or an annotation that swift_compiler_cancel_completion stopped.
 #define SWIFT_COMPILER_COMPLETION_CANCELLED 2
+
+/// A frontend argument that refuses member uses which Swift does not check or cannot compile.
+///
+/// The bridge reads its own arguments and removes them before the compiler sees the others. With
+/// this argument, swift_compiler_frontend and swift_compiler_annotate report an error for each of
+/// these uses in a program that otherwise type-checks. Completion ignores the argument.
+///
+/// - A use of a member through `AnyObject` or `AnyObject.Type`. The Objective-C runtime finds the
+///   member by its selector, and the object can have a member with other types.
+/// - A use of an optional protocol requirement that is asynchronous. The compiler cannot lower it
+///   and otherwise ends the process.
+#define SWIFT_COMPILER_CHECK_OBJC_CALLS "-bridge-check-objc-calls"
+
+/// The start of a frontend argument that gives the program's Objective-C methods new selectors.
+///
+/// The rest of the argument is a prefix, for example `-bridge-objc-selector-prefix=app_`. It starts
+/// with an ASCII letter or an underscore and contains only ASCII letters, digits, and underscores.
+/// swift_compiler_frontend and swift_compiler_annotate fail for any other prefix. The new selector
+/// of `tap:` is then `app_`, 32 hexadecimal digits, and `_tap:`. The digits are a hash of the
+/// method's Swift type. A framework that asks an object for the method `tap:` no longer finds the
+/// program's method, and two methods with different types never share a selector.
+///
+/// Methods keep their selector if an imported module declares it for them, for example an override
+/// or the implementation of a delegate's requirement. Properties keep their names, so key paths do
+/// not change.
+///
+/// Key-value coding and observing look for accessors by the name of the property, and observing
+/// overrides the setter. The embedding application therefore gives such an accessor a name that
+/// they find, in the class and in every selector reference of the program together. If it only adds
+/// an accessor to the class, observers do not hear a change that the program's own code makes.
+///
+/// The selector `app_kept_tap:` marks a method that needs the selector `tap:` for a protocol of the
+/// program, while its imported superclass can have a hidden method with it. The embedding
+/// application writes `tap:` if the runtime finds no such method in the imported class. Otherwise
+/// the program must not run.
+///
+/// swift_compiler_frontend and swift_compiler_annotate report an error in the cases that the
+/// documentation of the bridge lists. Completion ignores the argument.
+#define SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "-bridge-objc-selector-prefix="
 
 #ifdef __cplusplus
 #define SWIFT_COMPILER_NOEXCEPT noexcept
