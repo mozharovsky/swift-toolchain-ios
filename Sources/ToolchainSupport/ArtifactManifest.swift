@@ -59,6 +59,13 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// Optimizing compilers without this patch crash on such a cast. Consumers that run the
     /// compiler in their own process can require it.
     package let noncopyableForcedCastsPatchSHA256: String?
+    /// The identity of the debug information fix for inlined calls, absent from releases before the
+    /// patch.
+    ///
+    /// Compilers without this patch can name the wrong file for a call that they inline into code
+    /// after a `#sourceLocation` directive. Consumers that show the line of a failed program can
+    /// require it.
+    package let inlinedCallFilesPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -77,7 +84,8 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     ///
     /// With this patch, the compiler reports an error in a property observer of an `@Observable`
     /// class at the path of its file. The macros of earlier releases name the module and the file
-    /// name, so consumers cannot match the error to a path.
+    /// name, so consumers cannot match the error to a path. The first release with the patch can
+    /// name a wrong line, and its patch has another digest.
     package let observationSourcePathsPatchSHA256: String?
     /// Source publication can pin the packaging code independently of upstream compiler revisions.
     package let producerRevision: String
@@ -193,6 +201,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let noncopyableForcedCastsPatchSHA256 {
             try CompilerArtifact.validateChecksum(noncopyableForcedCastsPatchSHA256)
+        }
+        if let inlinedCallFilesPatchSHA256 {
+            try CompilerArtifact.validateChecksum(inlinedCallFilesPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)

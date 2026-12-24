@@ -20,10 +20,11 @@ in-process server use the flat framework layout described in [Compiler bridge](C
 
 `@Observable` moves the observers of a property into its expansion and names their original location
 there. `ObservationSourcePaths.patch` makes the macro name the path that the compiler received. An
-error in `didSet` then has the path of its file, as an error in any other code has. A path that
-contains a quotation mark or a backslash keeps the upstream name, which is the module and the file
-name. The manifest records the patch as `observationSourcePathsPatchSHA256`, and earlier releases
-omit the field.
+error in `didSet` then has the path of its file, as an error in any other code has. The patch also
+keeps the line breaks of the observers, so errors and debug information have the right line. A path
+that contains a quotation mark or a backslash keeps the upstream name, which is the module and the
+file name. The manifest records the patch as `observationSourcePathsPatchSHA256`, and earlier
+releases omit the field.
 
 ## Foundation macros
 
@@ -189,6 +190,11 @@ The manifest records `noncopyableTypeCastsPatchSHA256` and `noncopyableForcedCas
 the optimizer fixes in `NoncopyableTypeCasts.patch` and `NoncopyableForcedCasts.patch`. Manifests
 from earlier releases omit them. If optimization is on, their compilers can accept a cast of a
 noncopyable type to a copyable metatype, or crash on it.
+
+The manifest records `inlinedCallFilesPatchSHA256` for the debug information fix in
+`InlinedCallFiles.patch`. Manifests from earlier releases omit it. If code after a `#sourceLocation`
+directive calls a function that their compilers inline, the debug information can name the wrong
+file for the call.
 
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is

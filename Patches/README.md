@@ -90,6 +90,17 @@ traps when it copies the value. The
 [existential metatype check](../Docs/Building.md#existential-metatype-check) has a program for each
 case. The optimizer can also remove the copy, and the program then runs with one value.
 
+`InlinedCallFiles.patch` applies to the same Swift revision. It changes `IRGenDebugInfo.cpp`, which
+records where the compiler inlined a call. The unpatched compiler combines the line of the call with
+the file of the function that contains it. The two files differ after a `#sourceLocation` directive,
+for example in the observers that `@Observable` moves. A debugger then looks for the line in the
+wrong file. The patched compiler names the file of the call, as it does for every other instruction.
+
+Functions that the compiler generates can also contain inlined calls. If such a function has code
+from the source, for example top-level code with `await`, its calls now have the file of that code. A
+thunk still has no file. The patch has no counterpart in Swift. Remove it when `createInlinedAt` of
+the pinned revision uses the file of the call.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module
@@ -105,8 +116,17 @@ that exists, and files with the same name in different folders look the same.
 
 The patch names the path that the compiler received. The directive accepts no escape sequence and no
 raw string literal. If the path contains a quotation mark or a backslash, the patched macro keeps
-the upstream name. The patch has no counterpart in Swift. Remove it when the macro of the pinned
-revision names the path.
+the upstream name.
+
+The patch also keeps the lines of the observers. The directive gives the line of the first statement,
+and the compiler counts every other line from there. The upstream macro moves the code away from
+these lines in two ways. It formats its expansion, which breaks `guard count > 0 else { return }`
+into three lines, and it copies the comments and blank lines before the first statement. The patched
+macro does not format its expansion and leaves these comments and blank lines out. It puts spaces
+before the first statement, so errors there also have the right column.
+
+The patch has no counterpart in Swift. Remove it when the macro of the pinned revision names the path
+and keeps the lines and columns.
 
 `PredicateStringComparisons.patch` applies to swift-foundation commit
 `3b9d8f42b7923a7c1ae9ce20f3b05d1facac334e`. Macro preparation applies it to a copied

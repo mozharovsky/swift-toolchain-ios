@@ -186,6 +186,28 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Reads releases that predate the patch for the files of inlined calls without claiming the
+    /// fix.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyInlinedCallFilesPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "inlinedCallFilesPatchSHA256")
+        }
+        #expect(manifest.inlinedCallFilesPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Rejects an identity of this patch that is not a complete SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidInlinedCallFilesPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["inlinedCallFilesPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -382,6 +404,7 @@ struct ArtifactManifestTests {
             restored.noncopyableForcedCastsPatchSHA256
                 == original.noncopyableForcedCastsPatchSHA256,
         )
+        #expect(restored.inlinedCallFilesPatchSHA256 == original.inlinedCallFilesPatchSHA256)
     }
 
     /// Development inputs must not select another archive or omit its transfer and integrity
@@ -670,6 +693,7 @@ struct ArtifactManifestTests {
             existentialMetatypeConformancesPatchSHA256: String(repeating: "f", count: 64),
             noncopyableTypeCastsPatchSHA256: String(repeating: "1", count: 64),
             noncopyableForcedCastsPatchSHA256: String(repeating: "2", count: 64),
+            inlinedCallFilesPatchSHA256: String(repeating: "4", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),
