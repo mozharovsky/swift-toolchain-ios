@@ -31,21 +31,22 @@
        return self
      }
      
-@@ -204,9 +219,10 @@
+@@ -204,9 +219,11 @@
        leadingTrivia: leadingTrivia,
        leftBrace: leftBrace,
        statements: CodeBlockItemListSyntax {
 -        "#sourceLocation(file: \(loc.file), line: \(loc.line))"
 -        statements
 -        "#sourceLocation()"
-+        // The directive gives the line of the first statement, without the comments before it.
++        // The directive gives the line of the first statement. Spaces replace the comments and the
++        // code before it, so that the statement also keeps its column.
 +        "\n#sourceLocation(file: \(loc.file), line: \(loc.line))\n"
-+        statements.with(\.leadingTrivia, [])
++        statements.with(\.leadingTrivia, .spaces((Int(loc.column.trimmedDescription) ?? 1) - 1))
 +        "\n#sourceLocation()\n"
        },
        rightBrace: rightBrace,
        trailingTrivia: trailingTrivia
-@@ -237,7 +253,7 @@
+@@ -237,7 +254,7 @@
        let remapped = AccessorDeclListSyntax {
          accessorList.map { $0.locationAnnotated(in: context) }
        }
@@ -54,7 +55,7 @@
      case .getter(let codeBlockList):
        return AccessorBlockSyntax(accessors: .getter(codeBlockList))
      }
-@@ -409,6 +425,10 @@
+@@ -409,6 +426,10 @@
  }
  
  public struct ObservationTrackedMacro: AccessorMacro {

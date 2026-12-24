@@ -62,10 +62,8 @@ offset_after(closure "line: 15" "old()")
 # The directive names the line of the brace. The column of the copy is past its end.
 offset_after(line "    1\n" "}")
 math(EXPR line "${line} + 1")
-# The macro indents the copied observer, so the column of its warning is past the end of the line.
+# The copy of the observer keeps its line and its column, so both warnings are at the same place.
 offset_after(observer "var observed" "old()")
-offset_after(observer_line "var observed" "()\n")
-math(EXPR observer_line "${observer_line} + 2")
 
 # The macro copies the first property with its attribute.
 string(FIND "${source}" "    /// The copy names the closing brace" end)
@@ -76,7 +74,7 @@ string(STRIP "${code}" code)
 string(LENGTH "${code}" length)
 
 set(expected "offset ${property}" "macroOffset ${macro} macroCode ${macro}+${length}"
-  "offset ${closure}" "offset ${line}" "offset ${observer}" "offset ${observer_line}")
+  "offset ${closure}" "offset ${line}" "offset ${observer}" "offset ${observer}")
 set(actual "")
 string(JSON count LENGTH "${document}" diagnostics)
 if(count GREATER 0)

@@ -122,10 +122,11 @@ The patch also keeps the lines of the observers. The directive gives the line of
 and the compiler counts every other line from there. The upstream macro moves the code away from
 these lines in two ways. It formats its expansion, which breaks `guard count > 0 else { return }`
 into three lines, and it copies the comments and blank lines before the first statement. The patched
-macro does not format its expansion and leaves these comments and blank lines out.
+macro does not format its expansion and leaves these comments and blank lines out. It puts spaces
+before the first statement, so errors there also have the right column.
 
 The patch has no counterpart in Swift. Remove it when the macro of the pinned revision names the path
-and keeps the lines.
+and keeps the lines and columns.
 
 `PredicateStringComparisons.patch` applies to swift-foundation commit
 `3b9d8f42b7923a7c1ae9ce20f3b05d1facac334e`. Macro preparation applies it to a copied

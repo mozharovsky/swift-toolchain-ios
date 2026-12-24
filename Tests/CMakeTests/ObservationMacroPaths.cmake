@@ -1,7 +1,7 @@
 # The check compiles the patched Observation macros with the bootstrap release for this machine. The
 # compiler must report errors in property observers at the path of their file, even if a file in
 # another folder has the same name. It must also place the code of the observers at its own lines, in
-# errors and in the debug information.
+# errors and in the debug information. Errors must have the column of the code too.
 if(NOT IS_DIRECTORY "${TOOLCHAIN_SWIFT_SOURCE}" OR NOT DEFINED TOOLCHAIN_TEST_ROOT)
   message(FATAL_ERROR "Set TOOLCHAIN_SWIFT_SOURCE to the pinned Swift source.")
 endif()
@@ -65,16 +65,21 @@ string(REPLACE ";" "," source "${source}")
 # A list in CMake drops empty elements unless each line has a character.
 string(REPLACE "\n" " ;" source "${source}")
 set(expected "")
+set(expected_errors "")
 set(number 0)
 foreach(line IN LISTS source)
   math(EXPR number "${number} + 1")
   if(line MATCHES "// marked $")
     list(APPEND expected ${number})
+    # The error is at the argument.
+    string(FIND "${line}" "mark(" column)
+    math(EXPR column "${column} + 6")
+    list(APPEND expected_errors "${number}:${column}")
   endif()
 endforeach()
 list(LENGTH expected count)
-if(NOT count EQUAL 24)
-  message(FATAL_ERROR "Layouts.swift has ${count} marked lines instead of 24.")
+if(NOT count EQUAL 26)
+  message(FATAL_ERROR "Layouts.swift has ${count} marked lines instead of 26.")
 endif()
 
 # With this condition, each marked call is an error.
@@ -83,13 +88,13 @@ execute_process(COMMAND ${frontend} -typecheck -D ERRORS "${layouts}"
 string(REGEX MATCHALL "Layouts\\.swift:[0-9]+:[0-9]+: error:" errors "${output}")
 set(actual "")
 foreach(error IN LISTS errors)
-  string(REGEX REPLACE "^.*:([0-9]+):[0-9]+: error:$" "\\1" number "${error}")
-  list(APPEND actual ${number})
+  string(REGEX REPLACE "^.*:([0-9]+:[0-9]+): error:$" "\\1" place "${error}")
+  list(APPEND actual "${place}")
 endforeach()
 list(SORT actual COMPARE NATURAL)
-if(NOT actual STREQUAL expected)
-  message(FATAL_ERROR "The errors in Layouts.swift are at the lines ${actual} instead of \
-${expected}. ${output}")
+if(NOT actual STREQUAL expected_errors)
+  message(FATAL_ERROR "The errors in Layouts.swift are at ${actual} instead of \
+${expected_errors}. ${output}")
 endif()
 
 # A failure of a program takes its line from the debug information of the call.

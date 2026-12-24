@@ -23,6 +23,12 @@ import Observation
         }
     }
 
+    /// Each observer is on one line.
+    var observersOnOneLine = 0 {
+        willSet { mark(newValue) } // marked
+        didSet { mark(observersOnOneLine) } // marked
+    }
+
     /// A statement comes first.
     var twoStatements = 0 {
         willSet {
