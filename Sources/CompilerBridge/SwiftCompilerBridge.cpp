@@ -6,6 +6,7 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -123,7 +124,29 @@ struct FrontendArguments {
   int32_t count() const {
     return static_cast<int32_t>(values.size());
   }
+
+  /// Whether an identifier can start with the prefix for the selectors. No prefix is valid too.
+  bool hasValidPrefix() const {
+    if (options.selectorPrefix == nullptr) {
+      return true;
+    }
+    const std::string_view prefix = options.selectorPrefix;
+    const auto isLetter = [](char character) {
+      return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+             character == '_';
+    };
+    return !prefix.empty() && isLetter(prefix.front()) &&
+           std::all_of(prefix.begin(), prefix.end(), [&](char character) {
+             return isLetter(character) || (character >= '0' && character <= '9');
+           });
+  }
 };
+
+/// The message for a prefix that no identifier can start with.
+constexpr const char *invalidPrefix =
+    "The value of " SWIFT_COMPILER_OBJC_SELECTOR_PREFIX
+    " must start with an ASCII letter or an underscore and contain only ASCII letters, digits, and "
+    "underscores.";
 
 /// Every native operation receives the same validation, serialization, and lifetime policy.
 template <typename Operation>
@@ -147,6 +170,9 @@ uint32_t swift_compiler_abi_version(void) noexcept {
 SwiftCompilerResult swift_compiler_frontend(int32_t count, const char *const *arguments) noexcept {
   return invoke(count, arguments, [](int32_t count, const char *const *arguments) {
     const FrontendArguments remaining(count, arguments);
+    if (!remaining.hasValidPrefix()) {
+      return swift_toolchain::BackendResult{1, true, invalidPrefix};
+    }
     return swift_toolchain::runFrontend(remaining.count(), remaining.values.data(),
                                         remaining.options);
   });
@@ -207,12 +233,15 @@ swift_compiler_annotate(const SwiftCompilerAnnotationRequest *request) noexcept 
     return copyResult(
         {1, true, requestDocument("failure", "The annotation request is incomplete.")});
   }
+  const FrontendArguments arguments(request->argumentCount, request->arguments);
+  if (!arguments.hasValidPrefix()) {
+    return copyResult({1, true, requestDocument("failure", invalidPrefix)});
+  }
   auto cancellation = beginCancellable(request->requestID);
   if (!cancellation) {
     return copyResult({SWIFT_COMPILER_COMPLETION_CANCELLED, true,
                        requestDocument("cancelled", "The annotation request was cancelled.")});
   }
-  const FrontendArguments arguments(request->argumentCount, request->arguments);
   const swift_toolchain::AnnotationRequest backendRequest{
       arguments.count(), arguments.values.data(), request->path,
       request->source,   request->sourceLength,   arguments.options};

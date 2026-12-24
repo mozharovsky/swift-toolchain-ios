@@ -162,8 +162,8 @@ execution on a device.
 This check annotates `Tests/AnnotationTests/Expansions.swift` with the packaged simulator compiler.
 Two properties in the file have a macro that copies them, and the compiler reports a warning in
 each property and in each copy. The check compares the offsets of all four warnings with their
-places in the file, and the reported code with the text that the macro copied. It uses the inputs of the arm64 object check, and the same configuration
-registers it with CTest.
+places in the file, and the reported code with the text that the macro copied. It uses the inputs of
+the arm64 object check, and the same configuration registers it with CTest.
 
 ```sh
 mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
@@ -179,9 +179,12 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
 This check runs the packaged simulator compiler with the
 [options for Objective-C methods](CompilerBridge.md#objective-c-methods). `Calls.swift` and
 `RefusedNames.swift` in `Tests/ObjectiveCTests` mark each line that needs an error. The frontend and
-the annotation must report errors at these lines and nowhere else. `Names.swift` and
-`MoreNames.swift` are a program that inspects its own selectors. The check builds it as one module
-with `-O` and file by file without optimization, links it, and runs it.
+the annotation must report errors at these lines and nowhere else. The check also annotates
+`Adopters.swift` beside `Neighbor.swift`, which has errors of its own, and none of them may appear.
+
+`Names.swift`, `MoreNames.swift`, `KeptNames.swift`, and `Delegates.swift` are a program that
+inspects its own selectors. The check builds it as one module with `-O` and file by file without
+optimization, links it, and runs it.
 
 The check reads the iOS Simulator SDK of the selected Xcode. Its other inputs are those of the arm64
 object check, and the same configuration registers it with CTest.

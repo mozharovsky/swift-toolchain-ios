@@ -97,11 +97,20 @@ enum Program {
         precondition(#keyPath(Reader.total) == "total")
         precondition(Reader.keyPathsForValuesAffectingValue(forKey: "total") == ["isReady"])
 
+        let challenge = "URLSession:task:didReceiveChallenge:completionHandler:"
+        precondition(
+            Set(selectors(of: Delegate.self))
+                == [challenge, "handleSendMessage:completion:", "init"],
+        )
+        precondition(Set(selectors(of: LateDelegate.self)) == [challenge, "init"])
+        precondition(selectors(of: LoudObserver.self).contains("parserDidStartDocument:"))
+
         let title = #selector(Base.title)
         precondition(isNew(NSStringFromSelector(title), for: "title"))
         precondition(selectors(of: Derived.self) == [NSStringFromSelector(title), "init"])
         precondition(Derived().title() == "derived" && Derived().responds(to: title))
         // Two methods with one name and different types have different selectors.
         precondition(#selector(Other.title) != title)
+        checkKeptNames()
     }
 }

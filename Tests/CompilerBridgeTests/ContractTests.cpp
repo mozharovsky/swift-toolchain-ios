@@ -236,6 +236,34 @@ void checkAnnotationValidation() {
   expect(test_backend::callCount() == before, "An invalid annotation reached the backend.");
 }
 
+/// A prefix that no identifier starts with never reaches the backend.
+void checkSelectorPrefixes() {
+  const int before = test_backend::callCount();
+  for (const char *option :
+       {SWIFT_COMPILER_OBJC_SELECTOR_PREFIX, SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "1a_",
+        SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "a-", SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "a:",
+        SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "\xC3\xA9_"}) {
+    const char *arguments[] = {"valid", option};
+    auto compiled = swift_compiler_frontend(2, arguments);
+    auto request = annotationRequest(44, arguments, "let a = 1");
+    request.argumentCount = 2;
+    auto annotated = swift_compiler_annotate(&request);
+    for (const auto &result : {compiled, annotated}) {
+      expect(result.exitCode == 1 && result.canRunAgain &&
+                 documentContains(result, SWIFT_COMPILER_OBJC_SELECTOR_PREFIX " must start with"),
+             "An invalid prefix was accepted.");
+    }
+    release(compiled);
+    release(annotated);
+  }
+  expect(test_backend::callCount() == before, "An invalid prefix reached the backend.");
+
+  const char *valid[] = {"valid", SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "_A9"};
+  auto result = swift_compiler_frontend(2, valid);
+  expect(result.exitCode == 0, "A valid prefix was refused.");
+  release(result);
+}
+
 /// Annotation forwards the source and honors the cancellation that it shares with completion.
 void checkAnnotation() {
   const char *arguments[] = {"valid"};
@@ -321,6 +349,7 @@ int main() {
   checkCompletionValidation();
   checkCompletion();
   checkAnnotationValidation();
+  checkSelectorPrefixes();
   checkAnnotation();
   checkStickyFailure();
   return failures.load() == 0 ? 0 : 1;

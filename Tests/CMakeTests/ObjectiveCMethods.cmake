@@ -56,29 +56,16 @@ function(marked_lines output source)
   set(${output} "${lines}" PARENT_SCOPE)
 endfunction()
 
-foreach(name Calls RefusedNames)
+# Checks that the annotation of a fixture reports one error for each expected line and nothing else.
+# Each remaining argument is another file of the same program.
+function(check_annotation name expected)
   set(fixture "${TOOLCHAIN_SOURCE_DIR}/Tests/ObjectiveCTests/${name}.swift")
   file(READ "${fixture}" source)
-  # A list in CMake drops empty elements unless each line has a character.
-  string(REPLACE "\n" " \n" numbered "${source}")
-  string(REPLACE "// error \n" "// error\n" numbered "${numbered}")
-  marked_lines(expected "${numbered}")
-
+  set(others "${ARGN}")
+  list(TRANSFORM others REPLACE "^(.+)$" "${TOOLCHAIN_SOURCE_DIR}/Tests/ObjectiveCTests/\\1.swift")
   execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}"
-    "${TOOLCHAIN_TEST_ROOT}/FrontendTool" -c "${fixture}" ${options} -O
-    -o "${TOOLCHAIN_TEST_ROOT}/${name}.o"
-    RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE diagnostics)
-  string(REGEX MATCHALL "${name}\\.swift:[0-9]+:[0-9]+: error" errors "${diagnostics}")
-  list(TRANSFORM errors REPLACE "^${name}\\.swift:([0-9]+):.*$" "\\1")
-  list(REMOVE_DUPLICATES errors)
-  list(SORT errors COMPARE NATURAL)
-  if(NOT status EQUAL 1 OR NOT errors STREQUAL expected)
-    message(FATAL_ERROR "The compiler reports errors in ${name}.swift at the lines ${errors} \
-instead of ${expected}. ${status} ${diagnostics}")
-  endif()
-
-  execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}"
-    "${TOOLCHAIN_TEST_ROOT}/AnnotationTool" "${fixture}" -typecheck "${fixture}" ${options}
+    "${TOOLCHAIN_TEST_ROOT}/AnnotationTool"
+    "${fixture}" -typecheck "${fixture}" ${others} ${options}
     RESULT_VARIABLE status OUTPUT_VARIABLE document ERROR_VARIABLE error)
   if(NOT status EQUAL 0)
     message(FATAL_ERROR "The packaged compiler could not annotate ${name}.swift. ${error}")
@@ -105,7 +92,41 @@ instead of ${expected}. ${status} ${diagnostics}")
     message(FATAL_ERROR "The annotation reports errors in ${name}.swift at the lines ${lines} \
 instead of ${expected}.")
   endif()
+endfunction()
+
+# Reads a fixture and finds its marked lines.
+function(read_marks output name)
+  file(READ "${TOOLCHAIN_SOURCE_DIR}/Tests/ObjectiveCTests/${name}.swift" source)
+  # A list in CMake drops empty elements unless each line has a character.
+  string(REPLACE "\n" " \n" numbered "${source}")
+  string(REPLACE "// error \n" "// error\n" numbered "${numbered}")
+  marked_lines(expected "${numbered}")
+  set(${output} "${expected}" PARENT_SCOPE)
+endfunction()
+
+foreach(name Calls RefusedNames)
+  set(fixture "${TOOLCHAIN_SOURCE_DIR}/Tests/ObjectiveCTests/${name}.swift")
+  read_marks(expected ${name})
+  execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}"
+    "${TOOLCHAIN_TEST_ROOT}/FrontendTool" -c "${fixture}" ${options} -O
+    -o "${TOOLCHAIN_TEST_ROOT}/${name}.o"
+    RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE diagnostics)
+  string(REGEX MATCHALL "${name}\\.swift:[0-9]+:[0-9]+: error" errors "${diagnostics}")
+  list(TRANSFORM errors REPLACE "^${name}\\.swift:([0-9]+):.*$" "\\1")
+  list(REMOVE_DUPLICATES errors)
+  list(SORT errors COMPARE NATURAL)
+  if(NOT status EQUAL 1 OR NOT errors STREQUAL expected)
+    message(FATAL_ERROR "The compiler reports errors in ${name}.swift at the lines ${errors} \
+instead of ${expected}. ${status} ${diagnostics}")
+  endif()
+
+  check_annotation(${name} "${expected}")
 endforeach()
+
+# The other file has local classes and errors. The annotation must not report them, and it still has
+# to see that the other file connects a requirement with a method of the SDK.
+read_marks(expected Adopters)
+check_annotation(Adopters "${expected}" Neighbor)
 
 # Compiles a program with new selectors, links it, and runs it. Each remaining argument is the name
 # of an object and the inputs of its compilation.
@@ -138,7 +159,10 @@ function(run_program optimization)
   endif()
 endfunction()
 
-# The second build compiles each file on its own. Both compilations must choose the same selectors.
-run_program(O "Whole|Names|MoreNames")
-run_program(Onone "First|-primary-file|Names|MoreNames" "Second|Names|-primary-file|MoreNames")
+# The second build compiles each file on its own. All compilations must choose the same selectors.
+run_program(O "Whole|Names|MoreNames|KeptNames|Delegates")
+run_program(Onone "First|-primary-file|Names|MoreNames|KeptNames|Delegates"
+  "Second|Names|-primary-file|MoreNames|KeptNames|Delegates"
+  "Third|Names|MoreNames|-primary-file|KeptNames|Delegates"
+  "Fourth|Names|MoreNames|KeptNames|-primary-file|Delegates")
 message(STATUS "The packaged compiler refuses unchecked calls and gives methods new selectors.")

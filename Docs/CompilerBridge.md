@@ -106,18 +106,41 @@ A method keeps its selector in these cases.
 - It is a class method that key-value observing finds by a property's name, such as
   `keyPathsForValuesAffectingTotal()`.
 
-A property keeps its name, so `#keyPath` and key paths do not change. Only its accessors have new
-selectors. Key-value coding looks for accessors with the property's name, and the embedding
-application adds them to the classes when it loads the program.
+An imported method can implement a requirement of the program, as the one of `UILabel` does for
+`text` when `UILabel` adopts the protocol. The requirement then keeps its selector, and a class of
+the program that implements `text` needs the same one. Its superclass can have a hidden method with
+that selector. If the class is an imported class or below one, and the method has no other reason to
+keep the selector, the method gets the selector `app_kept_text`. The requirement and its callers
+keep `text`.
 
-With this argument, the bridge reports an error in three cases.
+The embedding application asks the runtime whether the imported class has a method with the old
+selector. If it has none, the application writes the old selector in the class and in every selector
+reference of the program. If it has one, the program must not run. Without this step, a call through
+the protocol does not find the method.
+
+A property keeps its name, so `#keyPath` and key paths do not change. Only its accessors have new
+selectors. Key-value coding and observing look for accessors by the property's name, and observing
+overrides the setter in a subclass of its own. The embedding application therefore gives such an
+accessor a name that they find, in the class and in every selector reference of the program together.
+If it only adds an accessor to the class, `value(forKey:)` works, but observers do not hear a change
+that the program's own code makes.
+
+With this argument, the bridge reports an error in these cases.
 
 - The source declares a name that starts with the prefix.
 - The source declares an `@NSManaged` method. It has no body, and the runtime chooses its types.
 - Methods need one selector, and other modules of the program already gave them two.
+- An optional requirement keeps its selector, for example because `UILabel` implements it with its
+  own `text`. Another imported class, or a class below one, adopts the protocol without such a
+  method. That class can have a hidden method with the selector and other types. The application
+  cannot check it, because a mark such as `app_kept_text` needs a method. A requirement that an SDK
+  protocol declares too is allowed.
 
-The modules of one program need the same prefix. The annotation reports the errors of both
-arguments for its input. Completion ignores the arguments.
+The prefix starts with an ASCII letter or an underscore and contains only ASCII letters, digits, and
+underscores. The bridge refuses any other prefix. The modules of one program need the same prefix.
+
+The annotation reports the errors of both arguments for its input and no errors of the other files.
+Completion ignores the arguments.
 
 ## Completion
 
@@ -237,8 +260,9 @@ A successful document also carries these fields.
   `length` in UTF-8 bytes, the referenced declaration's `kind` with the completion item kind
   names, its `module`, and `project`, which is true for declarations of the main module.
 - `diagnostics` lists at most 100 errors and warnings of the type check, the
-  [options for Objective-C methods](#objective-c-methods), and the SIL passes. Each carries `severity` and `message`, and the UTF-8 `offset` or `macroOffset` of its location when
-  the diagnostic belongs to the primary input.
+  [options for Objective-C methods](#objective-c-methods), and the SIL passes. Each carries
+  `severity` and `message`. If the diagnostic belongs to the primary input, it also carries the
+  UTF-8 `offset` or `macroOffset` of its location.
 - `timingsMs` reports the setup, type-check, walk, and SIL time, and `objc` is the time of the
   options for Objective-C methods. The SIL time is zero when the passes did not run.
 
@@ -271,11 +295,13 @@ validation, cancellation before and during a run, the reset, and the poisoned se
 annotation checks cover request validation, forwarding, cancellation shared with completion, and
 the poisoned session. The [annotation location check](Building.md#annotation-location-check) covers
 the offsets of diagnostics with the real compiler, and the
-[Objective-C method check](Building.md#objective-c-method-check) covers the two options. A separate target checks the completion ranking
-without a compiler. `TOOLCHAIN_ENABLE_SANITIZERS` defaults to `OFF`. Setting it to `ON` instruments
-the bridge and bundled-plugin host tests with ASan and UBSan. `mise run native-check` enables this
-option. The test backend does not compile or interpret Swift. Its results are not compiler execution
-or physical-device evidence.
+[Objective-C method check](Building.md#objective-c-method-check) covers the two options. A separate
+target checks the completion ranking without a compiler.
+
+`TOOLCHAIN_ENABLE_SANITIZERS` defaults to `OFF`. Setting it to `ON` instruments the bridge and
+bundled-plugin host tests with ASan and UBSan. `mise run native-check` enables this option. The test
+backend does not compile or interpret Swift. Its results are not compiler execution or
+physical-device evidence.
 
 The bundled-plugin tests exercise canonical paths and owned return buffers. They also change an
 alias after validation and verify that the returned path still opens the original bundled file.
