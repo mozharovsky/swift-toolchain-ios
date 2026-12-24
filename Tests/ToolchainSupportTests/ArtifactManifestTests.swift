@@ -247,6 +247,27 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Reads releases that predate the Observation source path patch without claiming the fix.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyObservationSourcePathsPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "observationSourcePathsPatchSHA256")
+        }
+        #expect(manifest.observationSourcePathsPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Rejects an Observation source path patch identity that is not a complete SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidObservationSourcePathsPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["observationSourcePathsPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// A present filesystem patch identity must use the same checksum format as other inputs.
     @Test func rejectsInvalidFilesystemMetadataDigest() throws {
         let manifest = try Self.modified { object in
@@ -652,6 +673,7 @@ struct ArtifactManifestTests {
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),
+            observationSourcePathsPatchSHA256: String(repeating: "3", count: 64),
             producerRevision: String(repeating: "a", count: 40),
             producerHasUncommittedChanges: false,
             noticesSHA256: String(repeating: "b", count: 64), macroAdapterSHA256: String(

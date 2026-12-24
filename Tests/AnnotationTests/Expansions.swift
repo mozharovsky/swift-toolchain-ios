@@ -27,4 +27,12 @@ final class Model {
         old()
         #sourceLocation()
     }
+
+    /// The macro names the location of the copied observer by the path of this file.
+    @ObservationTracked
+    var observed = 1 {
+        didSet {
+            _ = old()
+        }
+    }
 }

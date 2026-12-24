@@ -73,6 +73,12 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// platforms. The macros of earlier releases always name `FoundationEssentials`, so they serve
     /// only WebAssembly programs.
     package let foundationMacroTargetPatchSHA256: String?
+    /// The Observation source path patch identity, absent from releases without it.
+    ///
+    /// With this patch, the compiler reports an error in a property observer of an `@Observable`
+    /// class at the path of its file. The macros of earlier releases name the module and the file
+    /// name, so consumers cannot match the error to a path.
+    package let observationSourcePathsPatchSHA256: String?
     /// Source publication can pin the packaging code independently of upstream compiler revisions.
     package let producerRevision: String
     /// Local candidates remain distinguishable from artifacts assembled from committed producer
@@ -193,6 +199,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let foundationMacroTargetPatchSHA256 {
             try CompilerArtifact.validateChecksum(foundationMacroTargetPatchSHA256)
+        }
+        if let observationSourcePathsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(observationSourcePathsPatchSHA256)
         }
         try guestBuiltins?.validate(inputs: inputs)
         try guestFoundation?.validate(inputs: inputs)

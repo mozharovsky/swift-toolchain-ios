@@ -1,5 +1,6 @@
 include("${CMAKE_CURRENT_LIST_DIR}/ArtifactInputs.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/FoundationMacros.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/ObservationMacros.cmake")
 set(TOOLCHAIN_FRAMEWORK_ROOT "${TOOLCHAIN_ARTIFACT_OUTPUT}/Frameworks/${TOOLCHAIN_SLICE}")
 set(TOOLCHAIN_PACKAGE_WORK "${TOOLCHAIN_ARTIFACT_OUTPUT}/Work/${TOOLCHAIN_SLICE}")
 file(MAKE_DIRECTORY "${TOOLCHAIN_FRAMEWORK_ROOT}" "${TOOLCHAIN_PACKAGE_WORK}")
@@ -13,8 +14,10 @@ file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Sources/MacroBridge/MacroEntry.h" adap
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/CMake/BuildMacros.cmake" recipe)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/CMake/FoundationMacros.cmake" foundation_recipe)
 toolchain_foundation_macro_patch_digests(foundation_patches)
+file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/CMake/ObservationMacros.cmake" observation_recipe)
+file(SHA256 "${TOOLCHAIN_OBSERVATION_MACRO_PATCH}" observation_patch)
 string(SHA256 macro_identity
-  "${TOOLCHAIN_NATIVE_RECEIPT_SHA256}${macro_patch}${bundled_macro_patch}${adapter}${adapter_header}${recipe}${foundation_recipe}${foundation_patches}")
+  "${TOOLCHAIN_NATIVE_RECEIPT_SHA256}${macro_patch}${bundled_macro_patch}${adapter}${adapter_header}${recipe}${foundation_recipe}${foundation_patches}${observation_recipe}${observation_patch}")
 toolchain_foundation_macro_sources(foundation_sources)
 set(macro_files lib_CompilerSwiftLibraryPluginProvider.dylib libSwiftInProcPluginServer.dylib
   libObservationMacros.dylib libSwiftMacros.dylib libFoundationMacros.dylib ${foundation_sources})

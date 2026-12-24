@@ -137,6 +137,8 @@ file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/PredicateStringComparisons.pat
   predicate_patch_checksum)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/FoundationMacroTarget.patch"
   foundation_target_patch_checksum)
+file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/ObservationSourcePaths.patch"
+  observation_patch_checksum)
 file(WRITE "${TOOLCHAIN_ARTIFACT_OUTPUT}/ArtifactManifest.json"
   "{\n  \"schemaVersion\": 2,\n  \"version\": \"${TOOLCHAIN_ARTIFACT_VERSION}\",\n"
   "  \"bridgeABI\": ${bridge_abi},\n  \"compilerHost\": \"${TOOLCHAIN_COMPILER_HOST}\",\n"
@@ -155,6 +157,7 @@ file(WRITE "${TOOLCHAIN_ARTIFACT_OUTPUT}/ArtifactManifest.json"
   "  \"macroPatchSHA256\": \"${macro_patch_checksum}\",\n"
   "  \"predicateStringComparisonsPatchSHA256\": \"${predicate_patch_checksum}\",\n"
   "  \"foundationMacroTargetPatchSHA256\": \"${foundation_target_patch_checksum}\",\n"
+  "  \"observationSourcePathsPatchSHA256\": \"${observation_patch_checksum}\",\n"
   "  \"producerRevision\": \"${producer_revision}\",\n"
   "  \"producerHasUncommittedChanges\": ${producer_dirty},\n"
   "  \"noticesSHA256\": \"${notices_checksum}\",\n"

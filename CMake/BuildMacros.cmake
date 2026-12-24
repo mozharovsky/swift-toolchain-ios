@@ -1,6 +1,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/ArtifactInputs.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SwiftRelease.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/FoundationMacros.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/ObservationMacros.cmake")
 if(NOT DEFINED TOOLCHAIN_MACRO_OUTPUT OR NOT IS_ABSOLUTE "${TOOLCHAIN_MACRO_OUTPUT}")
   message(FATAL_ERROR "Set TOOLCHAIN_MACRO_OUTPUT to an absolute ignored output directory.")
 endif()
@@ -67,6 +68,7 @@ execute_process(COMMAND xcrun --sdk "${TOOLCHAIN_APPLE_SDK}" clang++ -std=c++17 
 # Packaging ships these copies with the build support, so desktop tools compile the same sources.
 toolchain_foundation_macro_sources(foundation_sources)
 toolchain_copy_foundation_macros("${TOOLCHAIN_MACRO_OUTPUT}" ${foundation_sources})
+toolchain_copy_observation_macros("${TOOLCHAIN_MACRO_OUTPUT}" observation_sources)
 
 foreach(name SwiftLibraryPluginProvider SwiftInProcPluginServer ObservationMacros SwiftMacros
     FoundationMacros)
@@ -85,6 +87,8 @@ foreach(name SwiftLibraryPluginProvider SwiftInProcPluginServer ObservationMacro
   elseif(name STREQUAL "FoundationMacros")
     list(TRANSFORM foundation_sources PREPEND "${TOOLCHAIN_MACRO_OUTPUT}/" OUTPUT_VARIABLE sources)
     set(language ${TOOLCHAIN_FOUNDATION_MACRO_LANGUAGE})
+  elseif(name STREQUAL "ObservationMacros")
+    set(sources ${observation_sources})
   else()
     file(GLOB sources "${TOOLCHAIN_SWIFT_SOURCE}/lib/Macros/Sources/${name}/*.swift")
   endif()
@@ -102,8 +106,10 @@ file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Sources/MacroBridge/MacroEntry.h" adap
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/CMake/BuildMacros.cmake" recipe)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/CMake/FoundationMacros.cmake" foundation_recipe)
 toolchain_foundation_macro_patch_digests(foundation_patches)
+file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/CMake/ObservationMacros.cmake" observation_recipe)
+file(SHA256 "${TOOLCHAIN_OBSERVATION_MACRO_PATCH}" observation_patch)
 string(SHA256 macro_identity
-  "${TOOLCHAIN_NATIVE_RECEIPT_SHA256}${macro_patch}${bundled_macro_patch}${adapter}${adapter_header}${recipe}${foundation_recipe}${foundation_patches}")
+  "${TOOLCHAIN_NATIVE_RECEIPT_SHA256}${macro_patch}${bundled_macro_patch}${adapter}${adapter_header}${recipe}${foundation_recipe}${foundation_patches}${observation_recipe}${observation_patch}")
 set(macro_files lib_CompilerSwiftLibraryPluginProvider.dylib libSwiftInProcPluginServer.dylib
   libObservationMacros.dylib libSwiftMacros.dylib libFoundationMacros.dylib ${foundation_sources})
 toolchain_record_cache("${TOOLCHAIN_MACRO_OUTPUT}/MacroArtifacts.json"
