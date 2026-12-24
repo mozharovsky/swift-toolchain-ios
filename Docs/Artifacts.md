@@ -176,6 +176,11 @@ The manifest records `existentialMetatypeConformancesPatchSHA256` for the optimi
 `ExistentialMetatypeConformances.patch`. Manifests from earlier releases omit it. If optimization is
 on, their compilers crash on a cast such as `Int.self as? any Hashable.Type`.
 
+The manifest records `noncopyableTypeCastsPatchSHA256` and `noncopyableForcedCastsPatchSHA256` for
+the optimizer fixes in `NoncopyableTypeCasts.patch` and `NoncopyableForcedCasts.patch`. Manifests
+from earlier releases omit them. If optimization is on, their compilers can accept a cast of a
+noncopyable type to a copyable metatype, or crash on it.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts
