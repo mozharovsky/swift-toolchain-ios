@@ -265,7 +265,7 @@ swift_toolchain::runAnnotation(const swift_toolchain::AnnotationRequest &request
     checkObjectiveCCalls(instance);
   }
   if (request.options.selectorPrefix) {
-    renameObjectiveCMethods(instance, request.options.selectorPrefix);
+    checkObjectiveCNames(instance, request.options.selectorPrefix);
   }
   const double checksMilliseconds = millisecondsSince(checksStart);
   const auto primaryFiles = instance.getPrimarySourceFiles();

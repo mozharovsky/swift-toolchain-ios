@@ -22,15 +22,34 @@ namespace swift_toolchain {
 /// them. The accessors of an `@NSManaged` property also keep theirs, and so do the methods that
 /// key-value observing finds by the name of a property.
 ///
-/// The function reports an error in three cases. If the instance has primary files, it reports only
-/// the errors in these. A name in the source starts with the prefix, a
-/// method is `@NSManaged`, or methods that have to share one selector already have two. It does
-/// nothing if the instance already has an error.
+/// The function reports an error in these cases. If the instance has primary files, it reports only
+/// the errors in these files.
+///
+/// - A name in the source starts with the prefix.
+/// - A method is `@NSManaged`.
+/// - Methods that have to share one selector already have two.
+/// - An optional requirement keeps its selector, and a class below an imported class adopts the
+///   protocol without a method for it. The class can have a hidden method with that selector. A
+///   requirement that an SDK protocol declares is allowed.
+///
+/// It does nothing if the instance already has an error.
 ///
 /// \param instance An instance after performSema() and before SILGen. SILGen and IRGen read the
 /// selectors from the declarations.
 /// \param prefix The start of the new selectors, which has to be the start of an identifier.
 void renameObjectiveCMethods(swift::CompilerInstance &instance, llvm::StringRef prefix);
+
+/// Reports the errors of renameObjectiveCMethods in the primary files and changes no selector.
+///
+/// An editor asks for the errors of one file while the others can be incomplete. The function reads
+/// another file only if a class in a primary file lacks a method for an optional requirement. It
+/// then reads only the conformances to the same protocol, and it drops the errors that the type
+/// checker finds there. A class in a function body of another file can therefore change what
+/// renameObjectiveCMethods reports for the program.
+///
+/// \param instance An instance with primary files after performSema().
+/// \param prefix The start of the new selectors, which has to be the start of an identifier.
+void checkObjectiveCNames(swift::CompilerInstance &instance, llvm::StringRef prefix);
 
 } // namespace swift_toolchain
 

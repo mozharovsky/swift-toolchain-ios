@@ -28,19 +28,24 @@
 
 /// The start of a frontend argument that gives the program's Objective-C methods new selectors.
 ///
-/// The rest of the argument is a prefix, for example `-bridge-objc-selector-prefix=app_`. The new
-/// selector of `tap:` is then `app_`, 16 hexadecimal digits, and `_tap:`. The digits are a hash of
-/// the method's Swift type. A framework that asks an object for the method `tap:` no longer finds
-/// the program's method, and two methods with different types never share a selector.
+/// The rest of the argument is a prefix, for example `-bridge-objc-selector-prefix=app_`. It starts
+/// with an ASCII letter or an underscore and contains only ASCII letters, digits, and underscores.
+/// swift_compiler_frontend and swift_compiler_annotate fail for any other prefix. The new selector
+/// of `tap:` is then `app_`, 16 hexadecimal digits, and `_tap:`. The digits are a hash of the
+/// method's Swift type. A framework that asks an object for the method `tap:` no longer finds the
+/// program's method, and two methods with different types never share a selector.
 ///
 /// Methods keep their selector if an imported module declares it for them, for example an override
 /// or the implementation of a delegate's requirement. Properties keep their names, so key paths do
-/// not change. Key-value coding and observing look for accessors with the name of the property. The
-/// embedding application adds these accessors to the classes when it loads the object.
+/// not change.
 ///
-/// swift_compiler_frontend and swift_compiler_annotate report an error if the source declares a
-/// name with the prefix, declares an `@NSManaged` method, or gives methods that need one selector
-/// two different ones. Completion ignores the argument.
+/// Key-value coding and observing look for accessors by the name of the property, and observing
+/// overrides the setter. The embedding application therefore gives such an accessor a name that
+/// they find, in the class and in every selector reference of the program together. If it only adds
+/// an accessor to the class, observers do not hear a change that the program's own code makes.
+///
+/// swift_compiler_frontend and swift_compiler_annotate report an error in the cases that the
+/// documentation of the bridge lists. Completion ignores the argument.
 #define SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "-bridge-objc-selector-prefix="
 
 #ifdef __cplusplus

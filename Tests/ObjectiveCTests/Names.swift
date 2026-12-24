@@ -97,6 +97,13 @@ enum Program {
         precondition(#keyPath(Reader.total) == "total")
         precondition(Reader.keyPathsForValuesAffectingValue(forKey: "total") == ["isReady"])
 
+        let challenge = "URLSession:task:didReceiveChallenge:completionHandler:"
+        precondition(
+            Set(selectors(of: Delegate.self))
+                == [challenge, "handleSendMessage:completion:", "init"],
+        )
+        precondition(Set(selectors(of: LateDelegate.self)) == [challenge, "init"])
+
         let title = #selector(Base.title)
         precondition(isNew(NSStringFromSelector(title), for: "title"))
         precondition(selectors(of: Derived.self) == [NSStringFromSelector(title), "init"])
