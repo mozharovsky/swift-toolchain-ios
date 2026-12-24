@@ -77,7 +77,8 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     ///
     /// With this patch, the compiler reports an error in a property observer of an `@Observable`
     /// class at the path of its file. The macros of earlier releases name the module and the file
-    /// name, so consumers cannot match the error to a path.
+    /// name, so consumers cannot match the error to a path. The first release with the patch can
+    /// name a wrong line, and its patch has another digest.
     package let observationSourcePathsPatchSHA256: String?
     /// Source publication can pin the packaging code independently of upstream compiler revisions.
     package let producerRevision: String

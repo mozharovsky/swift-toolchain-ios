@@ -105,8 +105,16 @@ that exists, and files with the same name in different folders look the same.
 
 The patch names the path that the compiler received. The directive accepts no escape sequence and no
 raw string literal. If the path contains a quotation mark or a backslash, the patched macro keeps
-the upstream name. The patch has no counterpart in Swift. Remove it when the macro of the pinned
-revision names the path.
+the upstream name.
+
+The patch also keeps the lines of the observers. The directive gives the line of the first statement,
+and the compiler counts every other line from there. The upstream macro moves the code away from
+these lines in two ways. It formats its expansion, which breaks `guard count > 0 else { return }`
+into three lines, and it copies the comments and blank lines before the first statement. The patched
+macro does not format its expansion and leaves these comments and blank lines out.
+
+The patch has no counterpart in Swift. Remove it when the macro of the pinned revision names the path
+and keeps the lines.
 
 `PredicateStringComparisons.patch` applies to swift-foundation commit
 `3b9d8f42b7923a7c1ae9ce20f3b05d1facac334e`. Macro preparation applies it to a copied

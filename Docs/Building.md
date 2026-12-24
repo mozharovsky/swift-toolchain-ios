@@ -247,8 +247,10 @@ Configuring the repository on macOS with `TOOLCHAIN_TEST_FOUNDATION_SOURCE` and
 
 This check compiles the patched Observation macros for the build machine. It then compiles a class
 with an error in `willSet` and in `didSet` from two folders with the same file name, and compares
-the paths and lines of the errors. It needs no native build. Set `TOOLCHAIN_TEST_SWIFT_SOURCE` to
-the pinned Swift directory from source preparation.
+the paths and lines of the errors. `Tests/ObservationMacroTests/Layouts.swift` has observers with
+different layouts. The check compares the lines of their code in errors and in the debug information
+with the lines in the file. It needs no native build. Set `TOOLCHAIN_TEST_SWIFT_SOURCE` to the
+pinned Swift directory from source preparation.
 
 ```sh
 mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \

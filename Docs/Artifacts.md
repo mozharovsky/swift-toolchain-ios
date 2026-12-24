@@ -20,10 +20,11 @@ in-process server use the flat framework layout described in [Compiler bridge](C
 
 `@Observable` moves the observers of a property into its expansion and names their original location
 there. `ObservationSourcePaths.patch` makes the macro name the path that the compiler received. An
-error in `didSet` then has the path of its file, as an error in any other code has. A path that
-contains a quotation mark or a backslash keeps the upstream name, which is the module and the file
-name. The manifest records the patch as `observationSourcePathsPatchSHA256`, and earlier releases
-omit the field.
+error in `didSet` then has the path of its file, as an error in any other code has. The patch also
+keeps the line breaks of the observers, so errors and debug information have the right line. A path
+that contains a quotation mark or a backslash keeps the upstream name, which is the module and the
+file name. The manifest records the patch as `observationSourcePathsPatchSHA256`, and earlier
+releases omit the field.
 
 ## Foundation macros
 

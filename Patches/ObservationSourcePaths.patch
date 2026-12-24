@@ -31,3 +31,37 @@
        return self
      }
      
+@@ -204,9 +219,10 @@
+       leadingTrivia: leadingTrivia,
+       leftBrace: leftBrace,
+       statements: CodeBlockItemListSyntax {
+-        "#sourceLocation(file: \(loc.file), line: \(loc.line))"
+-        statements
+-        "#sourceLocation()"
++        // The directive gives the line of the first statement, without the comments before it.
++        "\n#sourceLocation(file: \(loc.file), line: \(loc.line))\n"
++        statements.with(\.leadingTrivia, [])
++        "\n#sourceLocation()\n"
+       },
+       rightBrace: rightBrace,
+       trailingTrivia: trailingTrivia
+@@ -237,7 +253,7 @@
+       let remapped = AccessorDeclListSyntax {
+         accessorList.map { $0.locationAnnotated(in: context) }
+       }
+-      return AccessorBlockSyntax(accessors: .accessors(remapped))
++      return with(\.accessors, .accessors(remapped))
+     case .getter(let codeBlockList):
+       return AccessorBlockSyntax(accessors: .getter(codeBlockList))
+     }
+@@ -409,6 +425,10 @@
+ }
+ 
+ public struct ObservationTrackedMacro: AccessorMacro {
++  /// Keeps the line breaks of the moved observers, because every line counts from the directive
++  /// at their start.
++  public static var formatMode: FormatMode { .disabled }
++
+   public static func expansion<
+     Context: MacroExpansionContext,
+     Declaration: DeclSyntaxProtocol
