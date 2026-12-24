@@ -210,6 +210,11 @@ the primary input. It is the offset of the macro attribute or the macro expressi
 input. The compiler checks a copied expression in the input and again in the expansion, so the same
 message can appear once with `offset` and once with `macroOffset`.
 
+A diagnostic with `macroOffset` can also have `macroCode`. Its `offset` and `length` are the range of
+the code that the macro can copy, in UTF-8 bytes. The code is the declaration with its attributes, or
+the macro expression. When the same message also has an `offset` in this range, both belong to the
+same source.
+
 The module comparison decides `project`, because an embedding application can supply its SDK
 modules through ordinary import paths, where the compiler treats them as user modules.
 

@@ -1,4 +1,7 @@
 #include "SemanticSupport.h"
+#include "swift/AST/ASTNode.h"
+#include "swift/AST/Attr.h"
+#include "swift/AST/Decl.h"
 #include "swift/AST/DiagnosticEngine.h"
 #include "swift/Basic/SourceManager.h"
 #include "swift/Frontend/PrintingDiagnosticConsumer.h"
@@ -142,4 +145,31 @@ std::string swift_toolchain::prepareSemanticInvocation(
   invocation.getFrontendOptions().IndexStorePath.clear();
   invocation.getFrontendOptions().LLVMArgs.clear();
   return {};
+}
+
+swift_toolchain::ProgramPlace
+swift_toolchain::programPlace(const swift::SourceManager &sourceManager,
+                              swift::SourceLoc location) {
+  ProgramPlace place{location, swift::SourceRange()};
+  while (place.location.isValid()) {
+    const swift::GeneratedSourceInfo *info =
+        sourceManager.getGeneratedSourceInfo(sourceManager.findBufferContainingLoc(place.location));
+    if (!info) {
+      break;
+    }
+    const auto node =
+        info->astNode ? swift::ASTNode::getFromOpaqueValue(info->astNode) : swift::ASTNode();
+    place.macroCode = node ? node.getSourceRange() : swift::SourceRange();
+    if (const auto *declaration = node.dyn_cast<swift::Decl *>()) {
+      // The range of a variable is only its name.
+      const auto *variable = llvm::dyn_cast<swift::VarDecl>(declaration);
+      if (variable && variable->getParentPatternBinding()) {
+        declaration = variable->getParentPatternBinding();
+      }
+      place.macroCode = declaration->getSourceRangeIncludingAttrs();
+    }
+    place.location = info->attachedMacroCustomAttr ? info->attachedMacroCustomAttr->AtLoc
+                                                   : info->originalSourceRange.getStart();
+  }
+  return place;
 }

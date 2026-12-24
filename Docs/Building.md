@@ -162,7 +162,7 @@ execution on a device.
 This check annotates `Tests/AnnotationTests/Expansions.swift` with the packaged simulator compiler.
 Two properties in the file have a macro that copies them, and the compiler reports a warning in
 each property and in each copy. The check compares the offsets of all four warnings with their
-places in the file. It uses the inputs of the arm64 object check, and the same configuration
+places in the file, and the reported code with the text that the macro copied. It uses the inputs of the arm64 object check, and the same configuration
 registers it with CTest.
 
 ```sh
