@@ -1,0 +1,24 @@
+The compiler records the place of an inlined call as a line and a scope. It takes the file from the
+scope, but after a #sourceLocation directive the call can be in another file. The debug information
+then combines the line of the call with the wrong file. This patch creates a scope with the file of
+the call, as IRGenDebugInfoImpl::setCurrentLoc does for other instructions. Thunks have no file in
+the debug information, so their calls keep the scope of the thunk.
+
+Origin: written for this repository. Swift's main branch had the same code on 24 December 2026.
+
+--- a/lib/IRGen/IRGenDebugInfo.cpp
++++ b/lib/IRGen/IRGenDebugInfo.cpp
+@@ -528,6 +528,13 @@
+     // Pretend transparent functions don't exist.
+     if (!Scope)
+       return createInlinedAt(CS);
++    // The call can be in another file than its scope, for example after a
++    // #sourceLocation directive. Create a new scope to reflect this. A thunk has
++    // no file, so its scope stays as it is.
++    auto *Caller = CS->getInlinedFunction();
++    bool IsThunk = Caller && Caller->isThunk();
++    if (!IsThunk && L.getFilename() != Scope->getFilename())
++      Scope = DBuilder.createLexicalBlockFile(Scope, L.File);
+     auto InlinedAt = llvm::DILocation::getDistinct(
+         IGM.getLLVMContext(), L.Line, L.Column, Scope, createInlinedAt(CS));
+     InlinedAtCache.insert({CS, llvm::TrackingMDNodeRef(InlinedAt)});

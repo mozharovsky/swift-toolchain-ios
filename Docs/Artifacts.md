@@ -191,6 +191,11 @@ the optimizer fixes in `NoncopyableTypeCasts.patch` and `NoncopyableForcedCasts.
 from earlier releases omit them. If optimization is on, their compilers can accept a cast of a
 noncopyable type to a copyable metatype, or crash on it.
 
+The manifest records `inlinedCallFilesPatchSHA256` for the debug information fix in
+`InlinedCallFiles.patch`. Manifests from earlier releases omit it. If code after a `#sourceLocation`
+directive calls a function that their compilers inline, the debug information can name the wrong
+file for the call.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts

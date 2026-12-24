@@ -90,6 +90,17 @@ traps when it copies the value. The
 [existential metatype check](../Docs/Building.md#existential-metatype-check) has a program for each
 case. The optimizer can also remove the copy, and the program then runs with one value.
 
+`InlinedCallFiles.patch` applies to the same Swift revision. It changes `IRGenDebugInfo.cpp`, which
+records where the compiler inlined a call. The unpatched compiler combines the line of the call with
+the file of the function that contains it. The two files differ after a `#sourceLocation` directive,
+for example in the observers that `@Observable` moves. A debugger then looks for the line in the
+wrong file. The patched compiler names the file of the call, as it does for every other instruction.
+
+Functions that the compiler generates can also contain inlined calls. If such a function has code
+from the source, for example top-level code with `await`, its calls now have the file of that code. A
+thunk still has no file. The patch has no counterpart in Swift. Remove it when `createInlinedAt` of
+the pinned revision uses the file of the call.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

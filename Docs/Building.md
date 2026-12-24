@@ -198,6 +198,24 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/ObjectiveCMethods.cmake
 ```
 
+## Inlined call check
+
+This check compiles `Tests/CodegenTests/InlinedCalls.swift` for arm64 iOS with the packaged simulator
+compiler and `-O`. The file has an inlined call after a `#sourceLocation` directive, and the debug
+information must name the file of the directive for it. A compiler without `InlinedCallFiles.patch`
+names the file of the function. The other inlined call is in a thunk, which must stay without a file.
+The check uses the inputs of the arm64 object check, and the same configuration registers it with
+CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/inlined-call-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/InlinedCallFiles.cmake
+```
+
 ## Existential metatype check
 
 This check compiles `Tests/CodegenTests/ExistentialMetatypeCasts.swift` with the packaged simulator
