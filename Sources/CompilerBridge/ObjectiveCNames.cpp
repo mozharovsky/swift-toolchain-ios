@@ -42,10 +42,10 @@ bool isOutsideSDK(const swift::Decl *declaration) {
   return !declaration->hasClangNode() && !declaration->getModuleContext()->isNonUserModule();
 }
 
-/// Whether a class or one of its superclasses is an Objective-C class of an imported module.
+/// Whether a class or one of its superclasses belongs to an SDK.
 bool hasImportedAncestor(const swift::ClassDecl *type) {
   for (; type; type = type->getSuperclassDecl()) {
-    if (type->hasClangNode()) {
+    if (!isOutsideSDK(type)) {
       return true;
     }
   }
@@ -201,28 +201,46 @@ public:
   /// are outside the SDK.
   std::vector<MissingMethod> missing;
 
-  /// The methods that implement a requirement of an SDK protocol for their own class.
+  /// The protocols outside the SDK for which an error depends on the classes of other files.
+  llvm::SmallPtrSet<const swift::ProtocolDecl *, 4> undecided;
+
+  /// The methods that implement a requirement of an SDK protocol for their class or a subclass.
   llvm::SmallPtrSet<const Method *, 8> implementingSDK;
 
   /// Adds the methods and conformances that a walk of a file collected.
   void add(const MethodCollector &file) {
+    llvm::DenseMap<const swift::ClassDecl *, std::vector<Method *>> methods;
     for (auto *method : file.methods) {
       add(method);
+      if (const auto *owner = method->getDeclContext()->getSelfClassDecl()) {
+        methods[owner].push_back(method);
+      }
     }
     for (const auto *declaration : file.contexts) {
       for (auto *conformance : declaration->getLocalConformances()) {
         addConformance(*conformance);
+        const auto *type = conformance->getDeclContext()->getSelfClassDecl();
+        for (type = type ? type->getSuperclassDecl() : nullptr; type;
+             type = type->getSuperclassDecl()) {
+          for (auto *method : methods.lookup(type)) {
+            addInherited(*method, *conformance);
+          }
+        }
       }
     }
   }
 
-  /// Adds the conformances of another file that decide whether the requirement of a missing method
-  /// keeps its selector.
-  void addForMissing(const MethodCollector &file) {
-    llvm::SmallPtrSet<const swift::ProtocolDecl *, 4> protocols;
-    for (const MissingMethod &method : missing) {
-      protocols.insert(method.conformance->getProtocol());
-      add(method.requirement);
+  /// Adds the conformances of another file to the undecided protocols.
+  void addUndecided(const MethodCollector &file) {
+    const auto protocols = undecided;
+    for (const auto *protocol : protocols) {
+      llvm::SmallVector<Method *, 4> required;
+      for (auto *requirement : protocol->getProtocolRequirements()) {
+        append(requirement, required);
+      }
+      for (auto *requirement : required) {
+        add(requirement);
+      }
     }
     for (const auto *declaration : file.contexts) {
       for (auto *conformance : declaration->getLocalConformances()) {
@@ -264,6 +282,22 @@ private:
     }
   }
 
+  /// Connects a method with the requirements that it implements for a subclass of its class.
+  ///
+  /// Swift does not link the two if their Swift names differ. A caller finds the method all the
+  /// same, because it has the selector.
+  void addInherited(Method &method, const swift::ProtocolConformance &conformance) {
+    const swift::Type self = conformance.getDeclContext()->getDeclaredInterfaceType();
+    for (auto *requirement : requirements(conformance.getProtocol(), method)) {
+      if (haveFittingTypes(&method, requirement, self)) {
+        connect(&method, requirement, method.getLoc());
+        if (isSDKRequirement(requirement)) {
+          implementingSDK.insert(&method);
+        }
+      }
+    }
+  }
+
   /// Connects the requirements of an Objective-C protocol with their implementations.
   ///
   /// \returns The implementations.
@@ -284,14 +318,18 @@ private:
             hasImportedAncestor(conformance.getDeclContext()->getSelfClassDecl())) {
           groups.insert(required.front());
           missing.push_back({required.front(), conformance.getRootNormalConformance()});
+          undecided.insert(conformance.getProtocol());
         }
         continue;
       }
       append(witness, implementing);
+      if (isOutsideSDK(requirement) && isInProgram(witness) &&
+          !isOutsideSDK(conformance.getDeclContext()->getSelfClassDecl())) {
+        undecided.insert(conformance.getProtocol());
+      }
       for (auto [one, other] : llvm::zip(required, implementing)) {
         connect(one, other, conformance.getRootConformance()->getLoc());
-        if (isSDKRequirement(one) && other->getDeclContext()->getSelfNominalTypeDecl() ==
-                                         conformance.getDeclContext()->getSelfNominalTypeDecl()) {
+        if (isSDKRequirement(one)) {
           implementingSDK.insert(other);
         }
         all.push_back(other);
@@ -377,10 +415,18 @@ public:
 
   /// Reports a method that the source must not declare.
   void checkSource(const Method &method) {
-    if (!llvm::isa<swift::AccessorDecl>(method) &&
-        method.getAttrs().hasAttribute<swift::NSManagedAttr>()) {
+    const auto *accessor = llvm::dyn_cast<swift::AccessorDecl>(&method);
+    const auto *type = method.getDeclContext()->getSelfClassDecl();
+    if (!declarationOf(method)->getAttrs().hasAttribute<swift::NSManagedAttr>()) {
+      return;
+    }
+    if (!accessor) {
       report(method.getLoc(), "'@NSManaged' is supported only for properties; the runtime cannot "
                               "check the types of a method without a body");
+    } else if (accessor->isGetter() && type && !isOutsideSDK(type)) {
+      report(accessor->getStorage()->getLoc(),
+             "'@NSManaged' is not supported in an extension of '" + type->getNameStr().str() +
+                 "'; a hidden subclass can have a property with the same name and another type");
     }
   }
 
@@ -442,15 +488,17 @@ public:
 
   /// Returns the marked selector of a method that keeps its selector only because of its group.
   ///
-  /// The class of the method is an imported class or below one, and it can have a hidden method
+  /// The class of the method is below an imported class, and that class can have a hidden method
   /// with the selector. Only the runtime knows that method, so the embedding application decides.
+  /// It cannot decide for an extension of an imported class, because hidden subclasses can load
+  /// later. The function reports an error for such a method.
   ///
   /// \param groups The groups, one of which keeps its selector and has the method.
   /// \returns The selector, or std::nullopt if the method needs no mark.
   std::optional<swift::ObjCSelector> markedSelector(const Method &method,
-                                                    const SelectorGroups &groups) const {
-    if (keepsSelector(method) || hasMark(method.getObjCSelector()) ||
-        !hasImportedAncestor(method.getDeclContext()->getSelfClassDecl())) {
+                                                    const SelectorGroups &groups) {
+    const auto *type = method.getDeclContext()->getSelfClassDecl();
+    if (keepsSelector(method) || hasMark(method.getObjCSelector()) || !hasImportedAncestor(type)) {
       return std::nullopt;
     }
     // The SDK declares the types if the method overrides an imported one or implements a
@@ -460,6 +508,19 @@ public:
           (!isInProgram(one) && !hasMark(one->getObjCSelector()))) {
         return std::nullopt;
       }
+    }
+    if (!isOutsideSDK(type)) {
+      std::string message;
+      llvm::raw_string_ostream stream(message);
+      stream << '\'' << declarationOf(method)->getName()
+             << "' has to keep its Objective-C name because a system class implements the same "
+                "requirement; a hidden subclass of '"
+             << type->getName()
+             << "' can have a method with that name and other types; give the requirement another "
+                "name";
+      stream.flush();
+      report(declarationOf(method)->getLoc(), message);
+      return std::nullopt;
     }
     return extended(method.getObjCSelector(), mark);
   }
@@ -534,12 +595,16 @@ private:
     return selector.getSelectorPieces().front().str().starts_with(prefix);
   }
 
-  /// Returns the first 64 bits of the hash of a method's type as hexadecimal digits.
+  /// Returns the first 128 bits of the hash of a method's type as hexadecimal digits.
+  ///
+  /// The digits keep a caller away from a method with other types, also in a program that wants to
+  /// read memory as the wrong type. With 64 bits, someone could search for two types with the same
+  /// digits.
   static std::string hashOf(const Method &method) {
     swift::Mangle::ASTMangler mangler(method.getASTContext());
     const std::string type = mangler.mangleTypeAsUSR(comparableType(&method)->getCanonicalType());
     const auto digest = llvm::SHA256::hash(llvm::arrayRefFromStringRef(type));
-    return llvm::toHex(llvm::ArrayRef(digest).take_front(8), /*LowerCase=*/true);
+    return llvm::toHex(llvm::ArrayRef(digest).take_front(16), /*LowerCase=*/true);
   }
 
   /// Collects an error, or nothing if a primary file exists and the place is in another file.
@@ -589,8 +654,10 @@ std::vector<std::pair<Method *, swift::ObjCSelector>> chooseSelectors(const Sele
     const llvm::SmallVector<Method *, 4> members = membersOf(group->getData());
     const auto shared = renaming.selector(members, locations.lookup(group->getData()));
     for (auto *member : members) {
-      const auto selector = shared ? shared : renaming.markedSelector(*member, groups);
-      if (isInProgram(member) && selector) {
+      if (!isInProgram(member)) {
+        continue;
+      }
+      if (const auto selector = shared ? shared : renaming.markedSelector(*member, groups)) {
         changes.emplace_back(member, *selector);
       }
     }
@@ -650,9 +717,8 @@ void swift_toolchain::checkObjectiveCNames(swift::CompilerInstance &instance,
     renaming.checkSource(*method);
   }
   groups.add(primary);
-  // Only a class of another file can decide whether the requirement of a missing method keeps its
-  // selector.
-  if (!groups.missing.empty()) {
+  // A class of another file can decide whether a requirement keeps its selector.
+  if (!groups.undecided.empty()) {
     MethodCollector others(/*onlyTypes=*/true);
     for (auto *unit : instance.getMainModule()->getFiles()) {
       auto *file = llvm::dyn_cast<swift::SourceFile>(unit);
@@ -660,7 +726,7 @@ void swift_toolchain::checkObjectiveCNames(swift::CompilerInstance &instance,
         file->walk(others);
       }
     }
-    groups.addForMissing(others);
+    groups.addUndecided(others);
   }
   chooseSelectors(groups, renaming);
   otherFiles.abort();

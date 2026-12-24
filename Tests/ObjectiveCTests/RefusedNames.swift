@@ -33,3 +33,15 @@ class Record: NSManagedObject {
     /// Nothing can check the types of this method.
     @NSManaged func addItems(_ items: NSSet) // error
 }
+
+/// The extension implements the requirement for a class that can have hidden subclasses.
+extension NSNull: Counted {
+    /// A hidden subclass can have a method with the selector and other types.
+    var count: Int { 0 } // error
+}
+
+/// The accessors of a managed property keep their selectors.
+extension NSManagedObject {
+    /// A hidden subclass can have a property with the name and another type.
+    @NSManaged var note: String? // error
+}

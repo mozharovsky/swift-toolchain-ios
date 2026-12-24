@@ -39,21 +39,13 @@ class FastRunner: Runner {
     }
 }
 
-/// An extension adds the method to an imported class.
-extension NSNull: Runnable {
-    /// `NSNull` can have a hidden method with the selector.
-    func main() {}
-}
-
 /// Gives the marked methods of a class their old selectors, as an embedding application does.
 ///
-/// - Parameters:
-///   - type: The class with the methods.
-///   - imported: The imported class that can have a hidden method with an old selector.
-func restoreKeptNames(of type: AnyClass, below imported: AnyClass) {
+/// - Parameter type: A class of the program below `NSObject`.
+func restoreKeptNames(of type: AnyClass) {
     for name in selectors(of: type) where name.hasPrefix("app_kept_") {
         let old = Selector(String(name.dropFirst("app_kept_".count)))
-        precondition(class_getInstanceMethod(imported, old) == nil)
+        precondition(class_getInstanceMethod(NSObject.self, old) == nil)
         guard let method = class_getInstanceMethod(type, Selector(name)) else {
             preconditionFailure("\(type) has no method \(name).")
         }
@@ -64,15 +56,15 @@ func restoreKeptNames(of type: AnyClass, below imported: AnyClass) {
 /// Checks the selectors of the implementations of ``Runnable``.
 func checkKeptNames() {
     precondition(selectors(of: Job.self).contains("main"))
-    for type: AnyClass in [Runner.self, FastRunner.self, NSNull.self] {
+    for type: AnyClass in [Runner.self, FastRunner.self] {
         let names = selectors(of: type)
         precondition(names.contains("app_kept_main") && !names.contains("main"))
-        restoreKeptNames(of: type, below: type == NSNull.self ? type : NSObject.self)
+        restoreKeptNames(of: type)
     }
     let job = Job()
     let runner = Runner()
     let fast = FastRunner()
-    for object: any Runnable in [job, runner, fast, NSNull()] {
+    for object: any Runnable in [job, runner, fast] {
         precondition(object.main != nil)
         object.main?()
     }

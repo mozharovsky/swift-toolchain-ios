@@ -92,16 +92,17 @@ errors.
   then ends the process.
 
 `-bridge-objc-selector-prefix=PREFIX` gives the methods of the program new selectors before SILGen.
-With the prefix `app_`, the selector `tap:` becomes `app_0123456789abcdef_tap:`. The digits are the
-first 64 bits of a SHA-256 hash of the method's Swift type. A framework that looks for `tap:` finds
-no method, and neither does `Selector("tap:")` in the program. Methods with different types never
-share a selector. `#selector`, calls, overrides, and protocols of the program use the new selector.
+With the prefix `app_`, the selector `tap:` becomes `app_`, 32 hexadecimal digits, and `_tap:`. The
+digits are the first 128 bits of a SHA-256 hash of the method's Swift type. A framework that looks
+for `tap:` finds no method, and neither does `Selector("tap:")` in the program. Methods with
+different types never share a selector. `#selector`, calls, overrides, and protocols of the program
+use the new selector.
 
 A method keeps its selector in these cases.
 
 - An imported module declares it, for example as the requirement of a delegate protocol or as the
   method that it overrides. The parameter and result types have to fit, except that one of them can
-  be optional.
+  be optional. A class can also inherit the method for a requirement of a protocol that it adopts.
 - It is an accessor of an `@NSManaged` property.
 - It is a class method that key-value observing finds by a property's name, such as
   `keyPathsForValuesAffectingTotal()`.
@@ -109,9 +110,9 @@ A method keeps its selector in these cases.
 An imported method can implement a requirement of the program, as the one of `UILabel` does for
 `text` when `UILabel` adopts the protocol. The requirement then keeps its selector, and a class of
 the program that implements `text` needs the same one. Its superclass can have a hidden method with
-that selector. If the class is an imported class or below one, and the method has no other reason to
-keep the selector, the method gets the selector `app_kept_text`. The requirement and its callers
-keep `text`.
+that selector. If the class is below an imported class, and the method has no other reason to keep
+the selector, the method gets the selector `app_kept_text`. The requirement and its callers keep
+`text`.
 
 The embedding application asks the runtime whether the imported class has a method with the old
 selector. If it has none, the application writes the old selector in the class and in every selector
@@ -129,6 +130,10 @@ With this argument, the bridge reports an error in these cases.
 
 - The source declares a name that starts with the prefix.
 - The source declares an `@NSManaged` method. It has no body, and the runtime chooses its types.
+- An `@NSManaged` property is in an extension of an imported class. A hidden subclass of that class
+  can have a property with the same name and another type.
+- A method in an extension of an imported class would need the selector `app_kept_text`. Hidden
+  subclasses of that class can load later, so the application cannot check them.
 - Methods need one selector, and other modules of the program already gave them two.
 - An optional requirement keeps its selector, for example because `UILabel` implements it with its
   own `text`. Another imported class, or a class below one, adopts the protocol without such a
@@ -138,6 +143,14 @@ With this argument, the bridge reports an error in these cases.
 
 The prefix starts with an ASCII letter or an underscore and contains only ASCII letters, digits, and
 underscores. The bridge refuses any other prefix. The modules of one program need the same prefix.
+
+The arguments are complete only for a program of one module. With several modules, two cases remain.
+
+- Swift compares the new selectors of the modules, so it accepts two methods with one old selector.
+  Without the argument, it refuses such a method if a superclass in another module has the selector,
+  or if a protocol there does.
+- A method loses its selector if only a class in another module adopts the imported protocol that
+  declares it, and the Swift names differ. The framework then does not call the method.
 
 The annotation reports the errors of both arguments for its input and no errors of the other files.
 Completion ignores the arguments.

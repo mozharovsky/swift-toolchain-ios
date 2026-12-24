@@ -13,7 +13,7 @@ namespace swift_toolchain {
 ///
 /// The Objective-C runtime finds a method by its selector and does not compare types. A framework
 /// can therefore call a method of the program that only shares a selector with one of its own. The
-/// new selector is the prefix, 16 hexadecimal digits, an underscore, and the old selector. The
+/// new selector is the prefix, 32 hexadecimal digits, an underscore, and the old selector. The
 /// digits are a hash of the method's Swift type, so two methods with different types have different
 /// selectors. The accessors of a property get new selectors, and the property keeps its name.
 ///
@@ -23,8 +23,8 @@ namespace swift_toolchain {
 /// key-value observing finds by the name of a property.
 ///
 /// A method can keep its selector only because an imported method implements the same requirement
-/// of the program. If its class is an imported class or below one, that class can have a hidden
-/// method with the selector. The new selector of such a method is the prefix, `kept_`, and the old
+/// of the program. If its class is below an imported class, that class can have a hidden method
+/// with the selector. The new selector of such a method is the prefix, `kept_`, and the old
 /// selector. The embedding application gives it the old one if the imported class has no method
 /// with it.
 ///
@@ -33,7 +33,10 @@ namespace swift_toolchain {
 ///
 /// - A name in the source starts with the prefix.
 /// - A method is `@NSManaged`.
+/// - An `@NSManaged` property is in an extension of an imported class.
 /// - Methods that have to share one selector already have two.
+/// - A method in an extension of an imported class would need the mark `kept_`. Hidden subclasses
+///   of that class can load later, so the embedding application cannot check them.
 /// - An optional requirement keeps its selector, and a class below an imported class adopts the
 ///   protocol without a method for it. The class can have a hidden method with that selector. A
 ///   requirement that an SDK protocol declares is allowed.

@@ -29,6 +29,31 @@ class LateDelegate: EmptyDelegate {
     }
 }
 
+/// A class whose methods have the selectors of a delegate protocol and other Swift names. The
+/// subclass in another file adopts the protocol.
+class DocumentCounter: NSObject {
+    /// The number of documents.
+    var documents = 0
+
+    /// The parser has to find this method.
+    @objc(parserDidEndDocument:) func finish(_: XMLParser) {
+        documents += 1
+    }
+
+    /// The types do not fit, so the parser must not find this method.
+    @objc(parser:foundCharacters:) func add(_: XMLParser, _ count: Int) {
+        documents += count
+    }
+}
+
+/// Parses a document with a delegate that inherits its methods.
+func checkInheritedDelegate() {
+    let delegate = DocumentDelegate()
+    let parser = XMLParser(data: Data("<a>text</a>".utf8))
+    parser.delegate = delegate
+    precondition(parser.parse() && delegate.documents == 1)
+}
+
 /// A protocol of the program that declares a requirement of an SDK protocol again.
 @objc protocol ParserObserver: XMLParserDelegate {
     /// The SDK defines the types of this requirement, so a class can leave it out.

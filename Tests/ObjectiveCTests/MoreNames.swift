@@ -15,3 +15,6 @@ class Other: NSObject {
         1
     }
 }
+
+/// A class that adopts the delegate protocol and inherits the methods from another file.
+class DocumentDelegate: DocumentCounter, XMLParserDelegate {}
