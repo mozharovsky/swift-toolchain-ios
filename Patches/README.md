@@ -96,6 +96,18 @@ case. The optimizer can also remove the copy, and the program then runs with one
 and opens its returned canonical path. This keeps plugin messages subject to the compiler's path
 policy. The provider also handles an absent loader-error string without a forced unwrap.
 
+`ObservationSourcePaths.patch` applies to Swift commit
+`b8189d766d86ad7fc8106787d6ce9e402f38dd72`. Macro preparation applies it to a copied
+`ObservableMacro.swift` file. `@Observable` moves the observers of a property into its expansion,
+inside a `#sourceLocation` directive with their original location. The upstream macro names the file
+by its module and file name there, such as `Main/Model.swift`. An error in `didSet` then has no path
+that exists, and files with the same name in different folders look the same.
+
+The patch names the path that the compiler received. The directive accepts no escape sequence and no
+raw string literal. If the path contains a quotation mark or a backslash, the patched macro keeps
+the upstream name. The patch has no counterpart in Swift. Remove it when the macro of the pinned
+revision names the path.
+
 `PredicateStringComparisons.patch` applies to swift-foundation commit
 `3b9d8f42b7923a7c1ae9ce20f3b05d1facac334e`. Macro preparation applies it to a copied
 `PredicateMacro.swift` file. Apple's predicate macro accepts `localizedStandardContains(_:)`,
@@ -128,7 +140,7 @@ A value such as `de_DE.UTF-8` loses its codeset and keeps any `@` keywords. An e
 The patch adds no declarations, so the module interface and the SDK's compiled module stay the same.
 
 Both native restriction patches participate in source and native-cache identities. The bundled
-macro patch and the patches of the Foundation macros participate in the macro cache identity.
-Archive validation checks the resulting native imports independently of these source records.
-Runtime profile tests use the patched upstream implementations, and bundled-path tests cover symlink
-redirection and return ownership.
+macro patch and the patches of the Observation and Foundation macros participate in the macro cache
+identity. Archive validation checks the resulting native imports independently of these source
+records. Runtime profile tests use the patched upstream implementations, and bundled-path tests cover
+symlink redirection and return ownership.

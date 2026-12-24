@@ -160,8 +160,8 @@ execution on a device.
 ## Annotation location check
 
 This check annotates `Tests/AnnotationTests/Expansions.swift` with the packaged simulator compiler.
-Two properties in the file have a macro that copies them, and the compiler reports a warning in
-each property and in each copy. The check compares the offsets of all four warnings with their
+Three properties in the file have a macro that copies them, and the compiler reports a warning in
+each property and in each copy. The check compares the offsets of all six warnings with their
 places in the file, and the reported code with the text that the macro copied. It uses the inputs of
 the arm64 object check, and the same configuration registers it with CTest.
 
@@ -241,6 +241,24 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
 ```
 
 Configuring the repository on macOS with `TOOLCHAIN_TEST_FOUNDATION_SOURCE` and
+`TOOLCHAIN_BOOTSTRAP_ROOT` also registers the check as a CTest target.
+
+## Observation macro path check
+
+This check compiles the patched Observation macros for the build machine. It then compiles a class
+with an error in `willSet` and in `didSet` from two folders with the same file name, and compares
+the paths and lines of the errors. It needs no native build. Set `TOOLCHAIN_TEST_SWIFT_SOURCE` to
+the pinned Swift directory from source preparation.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/observation-path-check" \
+  -DTOOLCHAIN_SWIFT_SOURCE="$TOOLCHAIN_TEST_SWIFT_SOURCE" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/ObservationMacroPaths.cmake
+```
+
+Configuring the repository on macOS with `TOOLCHAIN_TEST_SWIFT_SOURCE` and
 `TOOLCHAIN_BOOTSTRAP_ROOT` also registers the check as a CTest target.
 
 ## Evidence boundaries

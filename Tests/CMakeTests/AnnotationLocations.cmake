@@ -1,6 +1,6 @@
 # The check annotates a file with the packaged simulator compiler in a booted iOS Simulator. The
-# file has two properties with a macro that copies them. The compiler reports a warning in each
-# property and in each copy. The annotation must place all four in the file and name the code that
+# file has three properties with a macro that copies them. The compiler reports a warning in each
+# property and in each copy. The annotation must place all six in the file and name the code that
 # the macro copied.
 foreach(input TOOLCHAIN_TEST_FRAMEWORKS TOOLCHAIN_TEST_SIMULATOR TOOLCHAIN_BOOTSTRAP_ROOT)
   if(NOT DEFINED ${input} OR "${${input}}" STREQUAL "")
@@ -62,6 +62,10 @@ offset_after(closure "line: 15" "old()")
 # The directive names the line of the brace. The column of the copy is past its end.
 offset_after(line "    1\n" "}")
 math(EXPR line "${line} + 1")
+# The macro indents the copied observer, so the column of its warning is past the end of the line.
+offset_after(observer "var observed" "old()")
+offset_after(observer_line "var observed" "()\n")
+math(EXPR observer_line "${observer_line} + 2")
 
 # The macro copies the first property with its attribute.
 string(FIND "${source}" "    /// The copy names the closing brace" end)
@@ -72,7 +76,7 @@ string(STRIP "${code}" code)
 string(LENGTH "${code}" length)
 
 set(expected "offset ${property}" "macroOffset ${macro} macroCode ${macro}+${length}"
-  "offset ${closure}" "offset ${line}")
+  "offset ${closure}" "offset ${line}" "offset ${observer}" "offset ${observer_line}")
 set(actual "")
 string(JSON count LENGTH "${document}" diagnostics)
 if(count GREATER 0)

@@ -1,0 +1,33 @@
+--- a/ObservableMacro.swift
++++ b/ObservableMacro.swift
+@@ -154,6 +154,21 @@
+ 
+ struct LocalMacroExpansionContext<Context: MacroExpansionContext> {
+   var context: Context
++
++  /// Returns the location of a node for a `#sourceLocation` directive.
++  ///
++  /// The path tells apart files that have the same name in different folders. The directive
++  /// accepts no escape sequence and no raw string literal, so a path that needs one falls back to
++  /// the module and file name.
++  func directiveLocation(of node: some SyntaxProtocol) -> AbstractSourceLocation? {
++    if let location = context.location(of: node, at: .afterLeadingTrivia, filePathMode: .filePath) {
++      let file = location.file.trimmedDescription
++      if file.hasPrefix("\""), !file.contains("\\") {
++        return location
++      }
++    }
++    return context.location(of: node)
++  }
+ }
+ 
+ extension DeclModifierListSyntax {
+@@ -196,7 +211,7 @@
+ 
+ extension CodeBlockSyntax {
+   func locationAnnotated(in context: LocalMacroExpansionContext<some MacroExpansionContext>) -> CodeBlockSyntax {
+-    guard let firstStatement = statements.first, let loc = context.context.location(of: firstStatement) else {
++    guard let firstStatement = statements.first, let loc = context.directiveLocation(of: firstStatement) else {
+       return self
+     }
+     

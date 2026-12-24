@@ -229,6 +229,15 @@ if(BUILD_TESTING)
         -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/FoundationMacroTargets.cmake")
     set_tests_properties(FoundationMacroTargets PROPERTIES TIMEOUT 300)
   endif()
+  if(APPLE AND TOOLCHAIN_TEST_SWIFT_SOURCE AND TOOLCHAIN_BOOTSTRAP_ROOT)
+    add_test(NAME ObservationMacroPaths
+      COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+        "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/observation-path-tests"
+        "-DTOOLCHAIN_SWIFT_SOURCE=${TOOLCHAIN_TEST_SWIFT_SOURCE}"
+        "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
+        -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ObservationMacroPaths.cmake")
+    set_tests_properties(ObservationMacroPaths PROPERTIES TIMEOUT 300)
+  endif()
   add_test(NAME ArtifactNotices
     COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
       "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/notice-tests"
