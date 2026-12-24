@@ -1,10 +1,10 @@
-/// A protocol that permits noncopyable types.
+/// A protocol that permits noncopyable types. `any Maker` still requires `Copyable`.
 protocol Maker: ~Copyable {
-    /// Creates a value.
+    /// Creates a value for ``copy(_:)``.
     init()
 }
 
-/// A noncopyable type.
+/// A noncopyable type that the cast never sees.
 struct Ticket: ~Copyable, Maker {
     /// Gives the type a destructor.
     deinit {
@@ -12,13 +12,13 @@ struct Ticket: ~Copyable, Maker {
     }
 }
 
-/// Casts a type that only the runtime knows.
+/// Casts a type that only the runtime knows, because the function is never inlined.
 @inline(never)
 func maker(of type: any (Maker & ~Copyable).Type) -> (any Maker.Type)? {
     type as? any Maker.Type
 }
 
-/// Copies a value.
+/// Copies a value, which has to trap for a noncopyable type.
 @inline(never)
 func copy(_ type: any Maker.Type) {
     let value = type.init()

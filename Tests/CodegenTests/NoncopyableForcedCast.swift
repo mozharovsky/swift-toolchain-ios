@@ -1,10 +1,10 @@
-/// A protocol that permits noncopyable types.
+/// A protocol that permits noncopyable types. `any Named` still requires `Copyable`.
 protocol Named: ~Copyable {
-    /// The name of the type.
+    /// Keeps the conformance in use after the cast.
     static var name: String { get }
 }
 
-/// A noncopyable type.
+/// A noncopyable type that the optimizer knows at the cast.
 struct Ticket: ~Copyable, Named {
     /// The name of the type.
     static let name = "Ticket"

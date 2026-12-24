@@ -30,6 +30,9 @@ execute_process(COMMAND xcrun --sdk "${TOOLCHAIN_APPLE_SDK}" clang -target "${TO
   -F "${TOOLCHAIN_TEST_FRAMEWORKS}" -framework SwiftCompilerBridge
   "-Wl,-rpath,${TOOLCHAIN_TEST_FRAMEWORKS}" -o "${tool}" COMMAND_ERROR_IS_FATAL ANY)
 
+# The compiler warns that some casts of the fixtures always succeed or always fail. These casts are
+# what the check is about, so warnings are not errors.
+set(language_arguments -swift-version 6 -strict-concurrency=complete)
 set(arm64_arguments -target arm64-apple-ios26.0 -sdk "${TOOLCHAIN_TEST_ROOT}/sdk"
   -resource-dir "${TOOLCHAIN_BOOTSTRAP_ROOT}/lib/swift")
 set(wasm32_arguments -target "${TOOLCHAIN_PROGRAM_TARGET}" -disable-objc-interop
@@ -42,7 +45,8 @@ foreach(architecture arm64 wasm32)
     set(object "${TOOLCHAIN_TEST_ROOT}/${architecture}-${optimization}.o")
     execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}" "${tool}"
       -c "${TOOLCHAIN_SOURCE_DIR}/Tests/CodegenTests/ExistentialMetatypeCasts.swift"
-      ${${architecture}_arguments} -${optimization} -parse-as-library -module-name ${module}
+      ${${architecture}_arguments} ${language_arguments} -${optimization} -parse-as-library
+      -module-name ${module}
       -module-cache-path "${TOOLCHAIN_TEST_ROOT}/${architecture}-cache" -o "${object}"
       RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE error)
     if(NOT status EQUAL 0 OR NOT EXISTS "${object}")
@@ -67,15 +71,15 @@ set(wasm32_link "${TOOLCHAIN_BOOTSTRAP_ROOT}/bin/swiftc" -target "${TOOLCHAIN_PR
 set(wasm32_run "${TOOLCHAIN_BOOTSTRAP_ROOT}/bin/wasmkit" run)
 
 # Compiles a program for both targets and runs it. The second argument tells whether the program has
-# to end normally or to trap, and the others are the optimization levels. A program that traps ends
-# normally at every other place.
-function(check_program name expected)
+# to end normally or to trap, the third one is a pattern for its output, and the others are the
+# optimization levels. A program that traps ends normally at every other place.
+function(check_program name expected pattern)
   foreach(architecture arm64 wasm32)
     foreach(optimization IN LISTS ARGN)
       set(program "${TOOLCHAIN_TEST_ROOT}/${name}-${architecture}-${optimization}")
       execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}" "${tool}"
         -c "${TOOLCHAIN_SOURCE_DIR}/Tests/CodegenTests/${name}.swift" ${${architecture}_arguments}
-        -${optimization} -module-name ${module}
+        ${language_arguments} -${optimization} -module-name ${module}
         -module-cache-path "${TOOLCHAIN_TEST_ROOT}/${architecture}-program-cache" -o "${program}.o"
         RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE error)
       if(NOT status EQUAL 0)
@@ -93,16 +97,16 @@ ${architecture} with -${optimization}. ${status} ${output} ${error}")
       else()
         set(ending fails)
       endif()
-      if(NOT ending STREQUAL expected)
+      if(NOT ending STREQUAL expected OR NOT output MATCHES "${pattern}")
         message(FATAL_ERROR "The program ${name}.swift ${ending} for ${architecture} with \
 -${optimization}. ${status} ${output} ${error}")
       endif()
     endforeach()
   endforeach()
 endfunction()
-check_program(NoncopyableTypeCasts ends Onone O Osize)
-check_program(NoncopyableGenericCast ends O Osize)
-check_program(NoncopyableGenericCast traps Onone)
-check_program(NoncopyableForcedCast traps Onone O Osize)
-check_program(NoncopyableRuntimeCast traps Onone O Osize)
+check_program(NoncopyableTypeCasts ends "^6\n$" Onone O Osize)
+check_program(NoncopyableGenericCast ends "^refused\n$" O Osize)
+check_program(NoncopyableGenericCast traps "" Onone)
+check_program(NoncopyableForcedCast traps "" Onone O Osize)
+check_program(NoncopyableRuntimeCast traps "" Onone O Osize)
 message(STATUS "The packaged compiler built the casts to existential metatypes for both targets.")
