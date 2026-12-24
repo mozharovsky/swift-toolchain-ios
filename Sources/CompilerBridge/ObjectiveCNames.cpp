@@ -276,6 +276,8 @@ private:
           connect(method, requirement, method->getLoc());
           if (isSDKRequirement(requirement)) {
             implementingSDK.insert(method);
+          } else if (isInProgram(method) && !isOutsideSDK(owner)) {
+            undecided.insert(conformance->getProtocol());
           }
         }
       }

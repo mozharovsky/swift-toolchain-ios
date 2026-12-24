@@ -18,6 +18,18 @@ extension NSArray: Sized {}
 /// `Operation` implements the requirement.
 extension Operation: Startable {}
 
+/// Another protocol whose requirement `Operation` implements.
+@objc protocol Cancelable {
+    /// The requirement keeps its selector because of `Operation`.
+    func cancel()
+}
+
+/// `Operation` implements the requirement.
+extension Operation: Cancelable {}
+
+/// An extension in the other file implements the requirement.
+extension NSNull: Cancelable {}
+
 /// A protocol that only classes of the program adopt.
 @objc protocol Finishing {
     /// No class implements this requirement.
