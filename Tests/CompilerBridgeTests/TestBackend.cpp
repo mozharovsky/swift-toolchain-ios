@@ -35,9 +35,25 @@ swift_toolchain::BackendResult respond(const char *argument) {
   return {0, true, std::string("a\0b", 3)};
 }
 
+/// Returns the options as a text that a test compares.
+std::string describe(const swift_toolchain::ObjectiveCOptions &options) {
+  return std::string(options.checksCalls ? "checks" : "no checks") + ", " +
+         (options.selectorPrefix ? options.selectorPrefix : "no prefix");
+}
+
 } // namespace
 
-swift_toolchain::BackendResult swift_toolchain::runFrontend(int32_t, const char *const *arguments) {
+swift_toolchain::BackendResult
+swift_toolchain::runFrontend(int32_t count, const char *const *arguments,
+                             const swift_toolchain::ObjectiveCOptions &options) {
+  if (std::strcmp(arguments[0], "print-options") == 0) {
+    ++calls;
+    std::string message = describe(options);
+    for (int32_t index = 1; index < count; ++index) {
+      message += std::string(", ") + arguments[index];
+    }
+    return {0, true, message};
+  }
   return respond(arguments[0]);
 }
 
@@ -86,7 +102,8 @@ swift_toolchain::runCompletion(const swift_toolchain::CompletionRequest &request
   auto result = respond(request.arguments[0]);
   if (result.exitCode == 0) {
     result.message =
-        "{\"schema\":1,\"status\":\"success\",\"offset\":" + std::to_string(request.offset) + "}";
+        "{\"schema\":1,\"status\":\"success\",\"offset\":" + std::to_string(request.offset) +
+        ",\"arguments\":" + std::to_string(request.count) + "}";
   }
   return result;
 }
@@ -101,7 +118,9 @@ swift_toolchain::runAnnotation(const swift_toolchain::AnnotationRequest &request
   auto result = respond(request.arguments[0]);
   if (result.exitCode == 0) {
     result.message = "{\"schema\":1,\"status\":\"success\",\"sourceLength\":" +
-                     std::to_string(request.sourceLength) + "}";
+                     std::to_string(request.sourceLength) +
+                     ",\"arguments\":" + std::to_string(request.count) + ",\"options\":\"" +
+                     describe(request.options) + "\"}";
   }
   return result;
 }

@@ -1,4 +1,6 @@
 #include "CompilerBackend.h"
+#include "ObjectiveCChecks.h"
+#include "ObjectiveCNames.h"
 #include "lld/Common/Driver.h"
 #include "swift/AST/DiagnosticEngine.h"
 #include "swift/Basic/InitializeSwiftModules.h"
@@ -28,14 +30,27 @@ std::once_flag swiftModuleInitialization;
 class DiagnosticCapture : public swift::FrontendObserver {
   /// The diagnostic engine borrows this consumer after frontend setup completes.
   swift::PrintingDiagnosticConsumer consumer;
+  /// The steps between the type check and SILGen.
+  swift_toolchain::ObjectiveCOptions options;
 
 public:
   /// The caller owns the destination stream until performFrontend returns.
-  explicit DiagnosticCapture(llvm::raw_ostream &stream) : consumer(stream) {}
+  DiagnosticCapture(llvm::raw_ostream &stream, swift_toolchain::ObjectiveCOptions options)
+      : consumer(stream), options(options) {}
 
   /// Setup diagnostics emitted before this callback can still reach standard error.
   void configuredCompiler(swift::CompilerInstance &instance) override {
     instance.getDiags().addConsumer(consumer);
+  }
+
+  /// An error of these steps stops the frontend before SILGen, as an error of the type check does.
+  void performedSemanticAnalysis(swift::CompilerInstance &instance) override {
+    if (options.checksCalls) {
+      swift_toolchain::checkObjectiveCCalls(instance);
+    }
+    if (options.selectorPrefix) {
+      swift_toolchain::renameObjectiveCMethods(instance, options.selectorPrefix);
+    }
   }
 };
 
@@ -47,11 +62,12 @@ void swift_toolchain::prepareNativeCompiler() {
 }
 
 swift_toolchain::BackendResult swift_toolchain::runFrontend(int32_t count,
-                                                            const char *const *arguments) {
+                                                            const char *const *arguments,
+                                                            const ObjectiveCOptions &options) {
   prepareNativeCompiler();
   std::string message;
   llvm::raw_string_ostream stream(message);
-  DiagnosticCapture capture(stream);
+  DiagnosticCapture capture(stream, options);
   const int result = swift::performFrontend({arguments, static_cast<size_t>(count)},
                                             "swift-compiler", &imageAnchor, &capture);
   return {result, true, std::move(message)};

@@ -174,6 +174,27 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/AnnotationLocations.cmake
 ```
 
+## Objective-C method check
+
+This check runs the packaged simulator compiler with the
+[options for Objective-C methods](CompilerBridge.md#objective-c-methods). `Calls.swift` and
+`RefusedNames.swift` in `Tests/ObjectiveCTests` mark each line that needs an error. The frontend and
+the annotation must report errors at these lines and nowhere else. `Names.swift` and
+`MoreNames.swift` are a program that inspects its own selectors. The check builds it as one module
+with `-O` and file by file without optimization, links it, and runs it.
+
+The check reads the iOS Simulator SDK of the selected Xcode. Its other inputs are those of the arm64
+object check, and the same configuration registers it with CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/objective-c-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/ObjectiveCMethods.cmake
+```
+
 ## Existential metatype check
 
 This check compiles `Tests/CodegenTests/ExistentialMetatypeCasts.swift` with the packaged simulator

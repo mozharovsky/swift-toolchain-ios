@@ -1,0 +1,436 @@
+#include "ObjectiveCNames.h"
+#include "SemanticSupport.h"
+#include "swift/AST/ASTContext.h"
+#include "swift/AST/ASTMangler.h"
+#include "swift/AST/ASTWalker.h"
+#include "swift/AST/Attr.h"
+#include "swift/AST/ClangModuleLoader.h"
+#include "swift/AST/Decl.h"
+#include "swift/AST/DiagnosticEngine.h"
+#include "swift/AST/DiagnosticsCommon.h"
+#include "swift/AST/Module.h"
+#include "swift/AST/ProtocolConformance.h"
+#include "swift/AST/SourceFile.h"
+#include "swift/AST/Types.h"
+#include "swift/Frontend/Frontend.h"
+#include "clang/AST/ASTContext.h"
+#include "clang/AST/DeclObjC.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/EquivalenceClasses.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
+#include "llvm/Support/SHA256.h"
+#include "llvm/Support/raw_ostream.h"
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using Method = swift::AbstractFunctionDecl;
+
+/// Whether a file of the program declares a declaration.
+bool isInProgram(const swift::Decl *declaration) {
+  return declaration->getDeclContext()->getParentSourceFile() != nullptr;
+}
+
+/// Adds a method, or the getter and the setter of a property or subscript, to a list.
+void append(swift::ValueDecl *member, llvm::SmallVectorImpl<Method *> &methods) {
+  if (auto *function = llvm::dyn_cast<Method>(member)) {
+    methods.push_back(function);
+  } else if (auto *storage = llvm::dyn_cast<swift::AbstractStorageDecl>(member)) {
+    for (const auto kind : {swift::AccessorKind::Get, swift::AccessorKind::Set}) {
+      if (auto *accessor = storage->getOpaqueAccessor(kind)) {
+        methods.push_back(accessor);
+      }
+    }
+  }
+}
+
+/// Collects the program's Objective-C methods and the types and extensions that declare them.
+class MethodCollector : public swift::ASTWalker {
+public:
+  /// The methods and accessors with a selector, in source order.
+  llvm::SmallVector<Method *, 32> methods;
+  /// The classes, Objective-C protocols, and extensions of classes, in source order.
+  std::vector<swift::IterableDeclContext *> contexts;
+
+  PreWalkAction walkToDeclPre(swift::Decl *declaration) override {
+    auto *context = llvm::dyn_cast<swift::IterableDeclContext>(declaration);
+    const auto *protocol = llvm::dyn_cast<swift::ProtocolDecl>(declaration);
+    if (context && (declaration->getInnermostDeclContext()->getSelfClassDecl() ||
+                    (protocol && protocol->isObjC()))) {
+      contexts.push_back(context);
+      // This list also holds the members that the compiler and macros add.
+      for (auto *member : context->getAllMembers()) {
+        auto *value = llvm::dyn_cast<swift::ValueDecl>(member);
+        if (value && !llvm::isa<swift::AccessorDecl, swift::DestructorDecl>(value) &&
+            llvm::isa<Method, swift::AbstractStorageDecl>(value) && value->isObjC()) {
+          append(value, methods);
+        }
+      }
+    }
+    // The walk itself does not reach the declarations that an attached macro adds as peers.
+    if (declaration->getAttrs().hasAttribute<swift::CustomAttr>()) {
+      declaration->visitAuxiliaryDecls([this](swift::Decl *peer) { peer->walk(*this); },
+                                       /*visitFreestandingExpanded=*/false);
+    }
+    return Action::Continue();
+  }
+};
+
+/// The type of a method without its self parameter, isolation, and `@Sendable`.
+swift::Type comparableType(const Method *method) {
+  const auto *type = method->getInterfaceType()->getAs<swift::AnyFunctionType>();
+  const swift::Type function = type ? type->getResult() : swift::Type();
+  return function ? function->stripConcurrency(/*recurse=*/true, /*dropGlobalActor=*/true,
+                                               /*dropIsolation=*/true)
+                  : function;
+}
+
+/// Whether a caller that knows one method passes and reads the types of another one.
+///
+/// One level of optional can differ in each parameter and in the result, because a nil is not a
+/// value of another type.
+///
+/// \param first The first method.
+/// \param second The second method, which can be a requirement of a protocol.
+/// \param self The class that stands for `Self` in both.
+bool haveFittingTypes(const Method *first, const Method *second, swift::Type self) {
+  const auto typeOf = [&](const Method *method) {
+    const swift::Type type = comparableType(method);
+    const auto *protocol = method->getDeclContext()->getSelfProtocolDecl();
+    if (!type || !protocol) {
+      return type;
+    }
+    const swift::Type parameter = protocol->getSelfInterfaceType();
+    return type.transformRec([&](swift::TypeBase *part) -> std::optional<swift::Type> {
+      return part->isEqual(parameter) ? std::optional<swift::Type>(self) : std::nullopt;
+    });
+  };
+  const swift::Type types[] = {typeOf(first), typeOf(second)};
+  const auto *left = types[0] ? types[0]->getAs<swift::AnyFunctionType>() : nullptr;
+  const auto *right = types[1] ? types[1]->getAs<swift::AnyFunctionType>() : nullptr;
+  if (!left || !right || left->isAsync() != right->isAsync() ||
+      left->isThrowing() != right->isThrowing() || left->getNumParams() != right->getNumParams()) {
+    return false;
+  }
+  const auto fit = [&](swift::Type one, swift::Type other) {
+    return one->replaceDynamicSelfType(self)->lookThroughSingleOptionalType()->isEqual(
+        other->replaceDynamicSelfType(self)->lookThroughSingleOptionalType());
+  };
+  return llvm::all_of(llvm::zip_equal(left->getParams(), right->getParams()),
+                      [&](const auto &pair) {
+                        const auto &[one, other] = pair;
+                        return one.isInOut() == other.isInOut() &&
+                               fit(one.getPlainType(), other.getPlainType());
+                      }) &&
+         fit(left->getResult(), right->getResult());
+}
+
+/// The methods that have to share one selector.
+class SelectorGroups {
+public:
+  /// Creates groups that hold no method.
+  explicit SelectorGroups(const swift::ASTContext &context) : context(context) {}
+
+  /// The groups. Imported methods are members too.
+  llvm::EquivalenceClasses<Method *> groups;
+
+  /// The first place in the program that connects two methods, by the methods of its group.
+  std::vector<std::pair<Method *, swift::SourceLoc>> connections;
+
+  /// Adds a method with the methods that it overrides and the requirements that it can implement.
+  void add(Method *method) {
+    groups.insert(method);
+    for (auto *overridden : method->getOverriddenDecls()) {
+      connect(method, llvm::cast<Method>(overridden), method->getLoc());
+    }
+    // Swift links only an implementation in the class that declares the conformance. A caller also
+    // finds a method that a subclass adds for an optional requirement.
+    auto *owner = method->getDeclContext()->getSelfClassDecl();
+    if (!owner) {
+      return;
+    }
+    const swift::Type self = owner->getDeclaredInterfaceType();
+    for (auto *conformance : owner->getAllConformances()) {
+      for (auto *requirement : requirements(conformance->getProtocol(), *method)) {
+        if (haveFittingTypes(method, requirement, self)) {
+          connect(method, requirement, method->getLoc());
+        }
+      }
+    }
+  }
+
+  /// Connects the requirements of Objective-C protocols with their implementations in the
+  /// conformances that a type or an extension declares.
+  void addConformances(const swift::IterableDeclContext &declaration) {
+    for (auto *conformance : declaration.getLocalConformances()) {
+      if (!conformance->getProtocol()->isObjC()) {
+        continue;
+      }
+      for (auto *requirement : conformance->getProtocol()->getProtocolRequirements()) {
+        auto *witness = conformance->getWitnessDecl(requirement);
+        // The importer records an optional property without an implementation as its own witness.
+        if (!witness || witness == requirement) {
+          continue;
+        }
+        llvm::SmallVector<Method *, 2> required;
+        llvm::SmallVector<Method *, 2> implementing;
+        append(requirement, required);
+        append(witness, implementing);
+        for (auto [one, other] : llvm::zip(required, implementing)) {
+          connect(one, other, conformance->getRootConformance()->getLoc());
+        }
+      }
+    }
+  }
+
+private:
+  /// The compiler instance's AST context.
+  const swift::ASTContext &context;
+
+  /// Puts two methods into one group.
+  void connect(Method *first, Method *second, swift::SourceLoc location) {
+    groups.unionSets(first, second);
+    connections.emplace_back(first, location);
+  }
+
+  /// Returns the requirements of a protocol with a method's selector and kind.
+  ///
+  /// Clang answers for an imported protocol whether it has the selector. The answer avoids the
+  /// import of the many requirements that no method of the program implements.
+  llvm::SmallVector<Method *, 2> requirements(const swift::ProtocolDecl *protocol,
+                                              const Method &method) const {
+    llvm::SmallVector<Method *, 2> all;
+    if (!protocol->isObjC()) {
+      return all;
+    }
+    const swift::ObjCSelector selector = method.getObjCSelector();
+    const auto *imported =
+        llvm::dyn_cast_or_null<clang::ObjCProtocolDecl>(protocol->getClangDecl());
+    if (imported && imported->getDefinition()) {
+      auto &clangContext = context.getClangModuleLoader()->getClangASTContext();
+      llvm::SmallVector<const clang::IdentifierInfo *, 4> pieces;
+      for (const swift::Identifier piece : selector.getSelectorPieces()) {
+        pieces.push_back(piece.empty() ? nullptr : &clangContext.Idents.get(piece.str()));
+      }
+      if (!imported->getDefinition()->getMethod(
+              clangContext.Selectors.getSelector(selector.getNumArgs(), pieces.data()),
+              method.isObjCInstanceMethod(), /*AllowHidden=*/true)) {
+        return all;
+      }
+    }
+    for (auto *requirement : protocol->getProtocolRequirements()) {
+      append(requirement, all);
+    }
+    llvm::erase_if(all, [&](const Method *requirement) {
+      return requirement->getObjCSelector() != selector ||
+             requirement->isObjCInstanceMethod() != method.isObjCInstanceMethod();
+    });
+    return all;
+  }
+};
+
+/// Whether key-value observing finds a method by the name of a property.
+bool describesKey(const Method &method) {
+  const auto *function = llvm::dyn_cast<swift::FuncDecl>(&method);
+  if (!function || llvm::isa<swift::AccessorDecl>(function) || !function->isStatic() ||
+      function->getParameters()->size() != 0) {
+    return false;
+  }
+  const llvm::StringRef name = function->getObjCSelector().getSelectorPieces().front().str();
+  const swift::ASTContext &context = function->getASTContext();
+  const swift::Type result = function->getResultInterfaceType();
+  if (name.starts_with("automaticallyNotifiesObserversOf")) {
+    return result->getAnyNominal() == context.getBoolDecl();
+  }
+  const auto *set = result->getAs<swift::BoundGenericStructType>();
+  return name.starts_with("keyPathsForValuesAffecting") && set &&
+         set->getDecl() == context.getSetDecl() &&
+         set->getGenericArgs().front()->getAnyNominal() == context.getStringDecl();
+}
+
+/// Gives the program's methods their selectors.
+class Renaming {
+public:
+  /// Creates a renaming for the program of a compiler instance.
+  Renaming(swift::CompilerInstance &instance, llvm::StringRef prefix)
+      : instance(instance), context(instance.getASTContext()), prefix(prefix) {}
+
+  /// Reports a method that the source must not declare.
+  void checkSource(const Method &method) {
+    if (!llvm::isa<swift::AccessorDecl>(method) &&
+        method.getAttrs().hasAttribute<swift::NSManagedAttr>()) {
+      report(method.getLoc(), "'@NSManaged' is supported only for properties; the runtime cannot "
+                              "check the types of a method without a body");
+    }
+  }
+
+  /// Returns the selector of a group.
+  ///
+  /// \param members The methods of the group.
+  /// \param location The place that connects the group, for an error if its methods already have
+  /// two selectors.
+  /// \returns The new selector, or std::nullopt if the methods keep their selectors.
+  std::optional<swift::ObjCSelector> selector(llvm::ArrayRef<Method *> members,
+                                              swift::SourceLoc location) {
+    std::optional<swift::ObjCSelector> assigned;
+    bool keepsName = false;
+    bool hasConflict = false;
+    for (const auto *member : members) {
+      const swift::ObjCSelector name = member->getObjCSelector();
+      if (isInProgram(member)) {
+        keepsName |= declarationOf(*member)->getAttrs().hasAttribute<swift::NSManagedAttr>() ||
+                     describesKey(*member);
+      } else if (hasPrefix(name)) {
+        hasConflict |= assigned && *assigned != name;
+        assigned = name;
+      } else {
+        keepsName = true;
+      }
+    }
+    // Swift gives an override the selector of the method in the other module.
+    for (const auto *member : members) {
+      const swift::ObjCSelector name = member->getObjCSelector();
+      if (isInProgram(member) && hasPrefix(name) && assigned != name) {
+        report(declarationOf(*member)->getLoc(),
+               "Objective-C names that start with '" + prefix.str() +
+                   "' are reserved; give the declaration another name");
+        return std::nullopt;
+      }
+    }
+    if (hasConflict || (assigned && keepsName)) {
+      report(location, "another module of the program already gave '" +
+                           assigned->getSelectorPieces().front().str().str() +
+                           "' its Objective-C name; declare the conformance or the override in the "
+                           "module of the class");
+      return std::nullopt;
+    }
+    if (keepsName) {
+      return std::nullopt;
+    }
+    if (assigned) {
+      return assigned;
+    }
+    // The smallest name does not depend on the order in which the compiler found the methods.
+    std::string name;
+    for (const auto *member : members) {
+      std::string candidate = hashOf(*member);
+      if (name.empty() || candidate < name) {
+        name = std::move(candidate);
+      }
+    }
+    const swift::ObjCSelector old = members.front()->getObjCSelector();
+    llvm::SmallVector<swift::Identifier, 4> pieces(old.getSelectorPieces());
+    pieces.front() = context.getIdentifier((prefix + name + "_" + pieces.front().str()).str());
+    return swift::ObjCSelector(context, old.getNumArgs(), pieces);
+  }
+
+private:
+  /// The compiler instance of the program.
+  swift::CompilerInstance &instance;
+  /// The compiler instance's AST context.
+  swift::ASTContext &context;
+  /// The start of the new selectors.
+  llvm::StringRef prefix;
+
+  /// Returns the property or the subscript of an accessor, or the method itself.
+  static const swift::ValueDecl *declarationOf(const Method &method) {
+    if (const auto *accessor = llvm::dyn_cast<swift::AccessorDecl>(&method)) {
+      return accessor->getStorage();
+    }
+    return &method;
+  }
+
+  /// Whether a selector starts with the prefix.
+  bool hasPrefix(swift::ObjCSelector selector) const {
+    return selector.getSelectorPieces().front().str().starts_with(prefix);
+  }
+
+  /// Returns the first 64 bits of the hash of a method's type as hexadecimal digits.
+  static std::string hashOf(const Method &method) {
+    swift::Mangle::ASTMangler mangler(method.getASTContext());
+    const std::string type = mangler.mangleTypeAsUSR(comparableType(&method)->getCanonicalType());
+    const auto digest = llvm::SHA256::hash(llvm::arrayRefFromStringRef(type));
+    return llvm::toHex(llvm::ArrayRef(digest).take_front(8), /*LowerCase=*/true);
+  }
+
+  /// Reports an error, or nothing if a primary file exists and the place is in another file.
+  ///
+  /// The compiler sees every file for each primary file, and only one of them reports the error.
+  void report(swift::SourceLoc location, const std::string &message) {
+    const swift::SourceManager &sourceManager = instance.getSourceMgr();
+    location = swift_toolchain::programPlace(sourceManager, location).location;
+    const auto primaryFiles = instance.getPrimarySourceFiles();
+    if (primaryFiles.empty() || location.isInvalid() ||
+        llvm::any_of(primaryFiles, [&](const swift::SourceFile *file) {
+          return file->getBufferID() == sourceManager.findBufferContainingLoc(location);
+        })) {
+      context.Diags.diagnose(location, swift::diag::bridged_error, message);
+    }
+  }
+};
+
+/// Sets the selector of a method or an accessor.
+void setSelector(Method *method, swift::ObjCSelector selector) {
+  if (auto *attribute = method->getAttrs().getAttribute<swift::ObjCAttr>()) {
+    attribute->setName(selector, /*implicit=*/true);
+  } else {
+    method->getAttrs().add(
+        swift::ObjCAttr::create(method->getASTContext(), selector, /*implicitName=*/true));
+  }
+}
+
+} // namespace
+
+void swift_toolchain::renameObjectiveCMethods(swift::CompilerInstance &instance,
+                                              llvm::StringRef prefix) {
+  swift::ASTContext &context = instance.getASTContext();
+  if (context.hadError()) {
+    return;
+  }
+  MethodCollector program;
+  for (auto *unit : instance.getMainModule()->getFiles()) {
+    if (auto *file = llvm::dyn_cast<swift::SourceFile>(unit)) {
+      file->walk(program);
+    }
+  }
+  if (program.contexts.empty()) {
+    return;
+  }
+  Renaming renaming(instance, prefix);
+  SelectorGroups groups(context);
+  for (auto *method : program.methods) {
+    renaming.checkSource(*method);
+    groups.add(method);
+  }
+  for (const auto *declaration : program.contexts) {
+    groups.addConformances(*declaration);
+  }
+  llvm::DenseMap<Method *, swift::SourceLoc> locations;
+  for (const auto &[method, location] : groups.connections) {
+    locations.try_emplace(groups.groups.getLeaderValue(method), location);
+  }
+  // A change of a selector must not change the decision about a later group.
+  std::vector<std::pair<Method *, swift::ObjCSelector>> changes;
+  for (const auto &group : groups.groups) {
+    if (!group->isLeader()) {
+      continue;
+    }
+    const llvm::SmallVector<Method *, 4> members(groups.groups.member_begin(*group),
+                                                 groups.groups.member_end());
+    if (const auto selector = renaming.selector(members, locations.lookup(group->getData()))) {
+      for (auto *member : members) {
+        if (isInProgram(member)) {
+          changes.emplace_back(member, *selector);
+        }
+      }
+    }
+  }
+  for (const auto &[method, selector] : changes) {
+    setSelector(method, selector);
+  }
+}

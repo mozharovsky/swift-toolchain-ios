@@ -19,8 +19,19 @@ struct BackendResult {
   std::string message;
 };
 
+/// The steps for programs that use the Objective-C runtime, which the caller turns on.
+struct ObjectiveCOptions {
+  /// Whether the type-checked program goes through checkObjectiveCCalls.
+  bool checksCalls = false;
+  /// The prefix for renameObjectiveCMethods, or null if the methods keep their selectors.
+  const char *selectorPrefix = nullptr;
+};
+
 /// The bridge calls the real frontend only after validating and serializing the request.
-BackendResult runFrontend(int32_t count, const char *const *arguments);
+///
+/// \param options The steps between the type check and SILGen.
+BackendResult runFrontend(int32_t count, const char *const *arguments,
+                          const ObjectiveCOptions &options);
 
 /// The bridge keeps object metadata extraction in the same process-wide operation sequence.
 BackendResult runAutolink(int32_t count, const char *const *arguments);
@@ -67,6 +78,8 @@ struct AnnotationRequest {
   const char *source;
   /// The source length in bytes.
   size_t sourceLength;
+  /// The steps that report errors after the type check.
+  ObjectiveCOptions options;
 };
 
 /// Type-checks the input at the request's path and returns its references and diagnostics as a

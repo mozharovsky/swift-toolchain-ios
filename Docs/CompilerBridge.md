@@ -1,6 +1,6 @@
 # Compiler bridge
 
-`Sources/CompilerBridge/SwiftCompilerBridge.h` declares C ABI version 3. An embedding application
+`Sources/CompilerBridge/SwiftCompilerBridge.h` declares C ABI version 4. An embedding application
 checks `swift_compiler_abi_version()` before calling the frontend, object reader, WebAssembly
 linker, completion, or annotation. The real backend uses Swift's `performFrontend`,
 `autolink_extract_main`, and `lldMain`. Completion uses Swift's IDE inspection instance, and
@@ -10,8 +10,9 @@ mandatory SIL diagnostic passes. It does not implement a replacement Swift parse
 The frontend writes a WebAssembly object for the WASI target and a Mach-O object for an arm64 Apple
 target, such as `arm64-apple-ios26.0`. The linker entry point links only WebAssembly programs.
 
-Version 2 adds semantic completion, and version 3 adds semantic annotation. The earlier operations
-and their result layout are unchanged.
+Version 2 adds semantic completion, version 3 adds semantic annotation, and version 4 adds the
+[options for Objective-C methods](#objective-c-methods). The earlier operations and their result
+layout are unchanged.
 
 The bridge links Swift's compiler implementation modules and initializes them once before entering
 the frontend. This registers the AST and SIL classes, analyses, and optimization passes that the
@@ -74,6 +75,49 @@ can use it while the frontend is running.
 The native profile constrains these compiler entry points. Consumers still supply a trusted
 recipe and enforce their own source, filesystem, and resource limits. The profile does not add
 crash recovery or certify an application for distribution.
+
+## Objective-C methods
+
+The Objective-C runtime finds a method by its selector and compares no types. Swift can therefore
+call a method with other parameters than the caller passes, and the program reads memory as the wrong
+type. Two frontend arguments prevent this for the methods of a program. The bridge reads them itself
+and removes them from the arguments of the compiler. Without them the bridge changes nothing.
+
+`-bridge-check-objc-calls` makes the bridge report an error for two uses after a type check without
+errors.
+
+- A use of a member through `AnyObject` or `AnyObject.Type`, such as `object.count`. The object can
+  have a member with the same selector and other types.
+- A use of an optional protocol requirement that is asynchronous. Swift 6.4 accepts it, and SILGen
+  then ends the process.
+
+`-bridge-objc-selector-prefix=PREFIX` gives the methods of the program new selectors before SILGen.
+With the prefix `app_`, the selector `tap:` becomes `app_0123456789abcdef_tap:`. The digits are the
+first 64 bits of a SHA-256 hash of the method's Swift type. A framework that looks for `tap:` finds
+no method, and neither does `Selector("tap:")` in the program. Methods with different types never
+share a selector. `#selector`, calls, overrides, and protocols of the program use the new selector.
+
+A method keeps its selector in these cases.
+
+- An imported module declares it, for example as the requirement of a delegate protocol or as the
+  method that it overrides. The parameter and result types have to fit, except that one of them can
+  be optional.
+- It is an accessor of an `@NSManaged` property.
+- It is a class method that key-value observing finds by a property's name, such as
+  `keyPathsForValuesAffectingTotal()`.
+
+A property keeps its name, so `#keyPath` and key paths do not change. Only its accessors have new
+selectors. Key-value coding looks for accessors with the property's name, and the embedding
+application adds them to the classes when it loads the program.
+
+With this argument, the bridge reports an error in three cases.
+
+- The source declares a name that starts with the prefix.
+- The source declares an `@NSManaged` method. It has no body, and the runtime chooses its types.
+- Methods need one selector, and other modules of the program already gave them two.
+
+The modules of one program need the same prefix. The annotation reports the errors of both
+arguments for its input. Completion ignores the arguments.
 
 ## Completion
 
@@ -192,11 +236,11 @@ A successful document also carries these fields.
 - `references` lists the references in source order of the walk. Each carries `offset` and
   `length` in UTF-8 bytes, the referenced declaration's `kind` with the completion item kind
   names, its `module`, and `project`, which is true for declarations of the main module.
-- `diagnostics` lists at most 100 errors and warnings of the type check and the SIL passes. Each
-  carries `severity` and `message`, and the UTF-8 `offset` or `macroOffset` of its location when
+- `diagnostics` lists at most 100 errors and warnings of the type check, the
+  [options for Objective-C methods](#objective-c-methods), and the SIL passes. Each carries `severity` and `message`, and the UTF-8 `offset` or `macroOffset` of its location when
   the diagnostic belongs to the primary input.
-- `timingsMs` reports the setup, type-check, walk, and SIL time. The SIL time is zero when the
-  passes did not run.
+- `timingsMs` reports the setup, type-check, walk, and SIL time, and `objc` is the time of the
+  options for Objective-C methods. The SIL time is zero when the passes did not run.
 
 `offset` is the place of the diagnostic in the primary input. A `#sourceLocation` directive in the
 input itself does not change it.
@@ -226,7 +270,8 @@ recovery, shared serialization, and sticky invalidation. Its completion checks c
 validation, cancellation before and during a run, the reset, and the poisoned session. Its
 annotation checks cover request validation, forwarding, cancellation shared with completion, and
 the poisoned session. The [annotation location check](Building.md#annotation-location-check) covers
-the offsets of diagnostics with the real compiler. A separate target checks the completion ranking
+the offsets of diagnostics with the real compiler, and the
+[Objective-C method check](Building.md#objective-c-method-check) covers the two options. A separate target checks the completion ranking
 without a compiler. `TOOLCHAIN_ENABLE_SANITIZERS` defaults to `OFF`. Setting it to `ON` instruments
 the bridge and bundled-plugin host tests with ASan and UBSan. `mise run native-check` enables this
 option. The test backend does not compile or interpret Swift. Its results are not compiler execution
@@ -239,4 +284,5 @@ matching host LLVM support archives. Those tests execute on the build machine an
 execution of the complete compiler on iPhone.
 
 The production Swift target links `NativeBackend.cpp`, `CompletionBackend.cpp`,
-`AnnotationBackend.cpp`, and `SemanticSupport.cpp`. The test backend is never part of that target.
+`AnnotationBackend.cpp`, `ObjectiveCChecks.cpp`, `ObjectiveCNames.cpp`, and `SemanticSupport.cpp`.
+The test backend is never part of that target.

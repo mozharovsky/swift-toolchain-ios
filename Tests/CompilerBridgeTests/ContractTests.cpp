@@ -64,6 +64,20 @@ void checkOwnershipAndRecovery() {
   swift_compiler_release(nullptr);
 }
 
+/// The bridge reads its own arguments, and the backend receives the others in their order.
+void checkObjectiveCArguments() {
+  const char *arguments[] = {SWIFT_COMPILER_CHECK_OBJC_CALLS, "print-options", "first",
+                             SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "app_", "second"};
+  auto all = swift_compiler_frontend(5, arguments);
+  auto none = swift_compiler_frontend(2, arguments + 1);
+  expect(all.exitCode == 0 && std::string(all.message) == "checks, app_, first, second",
+         "The frontend lost an argument or an option.");
+  expect(none.exitCode == 0 && std::string(none.message) == "no checks, no prefix, first",
+         "The frontend kept an option of an earlier call.");
+  release(all);
+  release(none);
+}
+
 /// All three native entry points must share one lock because their upstream state is shared.
 void checkSerialization() {
   std::atomic<bool> start{false};
@@ -145,6 +159,14 @@ void checkCompletion() {
          "A completion lost its cursor or result.");
   release(success);
 
+  const char *options[] = {SWIFT_COMPILER_CHECK_OBJC_CALLS, "valid"};
+  auto ignoring = completionRequest(14, options, "let a = 1");
+  ignoring.argumentCount = 2;
+  auto ignored = swift_compiler_complete(&ignoring);
+  expect(documentContains(ignored, "\"arguments\":1}"),
+         "A completion received an argument of the bridge.");
+  release(ignored);
+
   const int before = test_backend::callCount();
   swift_compiler_cancel_completion(11);
   auto early = completionRequest(11, arguments, "let a = 1");
@@ -221,7 +243,16 @@ void checkAnnotation() {
   auto success = swift_compiler_annotate(&request);
   expect(success.exitCode == 0 && documentContains(success, "\"sourceLength\":9"),
          "An annotation lost its source or result.");
+  const char *options[] = {"valid", SWIFT_COMPILER_CHECK_OBJC_CALLS,
+                           SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "app_"};
+  auto checking = annotationRequest(43, options, "let a = 1");
+  checking.argumentCount = 3;
+  auto checked = swift_compiler_annotate(&checking);
+  expect(documentContains(success, "\"options\":\"no checks, no prefix\"") &&
+             documentContains(checked, "\"arguments\":1,\"options\":\"checks, app_\""),
+         "An annotation lost an option for the Objective-C methods.");
   release(success);
+  release(checked);
 
   const int before = test_backend::callCount();
   swift_compiler_cancel_completion(41);
@@ -285,6 +316,7 @@ int main() {
          "The C ABI version differs.");
   checkArguments();
   checkOwnershipAndRecovery();
+  checkObjectiveCArguments();
   checkSerialization();
   checkCompletionValidation();
   checkCompletion();

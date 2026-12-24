@@ -1,4 +1,6 @@
 #include "CompilerBackend.h"
+#include "ObjectiveCChecks.h"
+#include "ObjectiveCNames.h"
 #include "SemanticSupport.h"
 #include "SwiftCompilerBridge.h"
 #include "swift/AST/Attr.h"
@@ -258,6 +260,14 @@ swift_toolchain::runAnnotation(const swift_toolchain::AnnotationRequest &request
   if (cancelled(cancellation)) {
     return cancelledResult();
   }
+  const auto checksStart = std::chrono::steady_clock::now();
+  if (request.options.checksCalls) {
+    checkObjectiveCCalls(instance);
+  }
+  if (request.options.selectorPrefix) {
+    renameObjectiveCMethods(instance, request.options.selectorPrefix);
+  }
+  const double checksMilliseconds = millisecondsSince(checksStart);
   const auto primaryFiles = instance.getPrimarySourceFiles();
   if (primaryFiles.size() != 1) {
     return {1, true, statusDocument("failure", "The primary file was not type-checked.")};
@@ -335,6 +345,7 @@ swift_toolchain::runAnnotation(const swift_toolchain::AnnotationRequest &request
     json.attributeObject("timingsMs", [&] {
       json.attribute("setup", setupMilliseconds);
       json.attribute("typeCheck", typeCheckMilliseconds);
+      json.attribute("objc", checksMilliseconds);
       json.attribute("walk", walkMilliseconds);
       json.attribute("sil", silMilliseconds);
     });

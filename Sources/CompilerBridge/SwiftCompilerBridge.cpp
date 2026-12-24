@@ -6,6 +6,7 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -96,6 +97,34 @@ bool validArguments(int32_t count, const char *const *arguments) {
   return true;
 }
 
+/// The compiler's arguments without the options that the bridge reads itself.
+struct FrontendArguments {
+  /// The remaining argument strings in their order, which the caller still owns.
+  std::vector<const char *> values;
+  /// The steps that the arguments turn on.
+  swift_toolchain::ObjectiveCOptions options;
+
+  /// Separates the options of the bridge from validated arguments.
+  FrontendArguments(int32_t count, const char *const *arguments) {
+    for (int32_t index = 0; index < count; ++index) {
+      if (std::strcmp(arguments[index], SWIFT_COMPILER_CHECK_OBJC_CALLS) == 0) {
+        options.checksCalls = true;
+      } else if (std::strncmp(arguments[index], SWIFT_COMPILER_OBJC_SELECTOR_PREFIX,
+                              std::strlen(SWIFT_COMPILER_OBJC_SELECTOR_PREFIX)) == 0) {
+        options.selectorPrefix =
+            arguments[index] + std::strlen(SWIFT_COMPILER_OBJC_SELECTOR_PREFIX);
+      } else {
+        values.push_back(arguments[index]);
+      }
+    }
+  }
+
+  /// The number of remaining arguments.
+  int32_t count() const {
+    return static_cast<int32_t>(values.size());
+  }
+};
+
 /// Every native operation receives the same validation, serialization, and lifetime policy.
 template <typename Operation>
 SwiftCompilerResult invoke(int32_t count, const char *const *arguments, Operation operation) {
@@ -116,7 +145,11 @@ uint32_t swift_compiler_abi_version(void) noexcept {
 }
 
 SwiftCompilerResult swift_compiler_frontend(int32_t count, const char *const *arguments) noexcept {
-  return invoke(count, arguments, swift_toolchain::runFrontend);
+  return invoke(count, arguments, [](int32_t count, const char *const *arguments) {
+    const FrontendArguments remaining(count, arguments);
+    return swift_toolchain::runFrontend(remaining.count(), remaining.values.data(),
+                                        remaining.options);
+  });
 }
 
 SwiftCompilerResult swift_compiler_autolink(int32_t count, const char *const *arguments) noexcept {
@@ -152,9 +185,11 @@ swift_compiler_complete(const SwiftCompilerCompletionRequest *request) noexcept 
     return copyResult({SWIFT_COMPILER_COMPLETION_CANCELLED, true,
                        requestDocument("cancelled", "The completion request was cancelled.")});
   }
+  const FrontendArguments arguments(request->argumentCount, request->arguments);
   const swift_toolchain::CompletionRequest backendRequest{
-      request->argumentCount, request->arguments, request->path,           request->source,
-      request->sourceLength,  request->offset,    request->maximumResults, request->cacheDirectory};
+      arguments.count(),       arguments.values.data(), request->path,
+      request->source,         request->sourceLength,   request->offset,
+      request->maximumResults, request->cacheDirectory};
   auto result = swift_toolchain::runCompletion(backendRequest, cancellation);
   endCancellable();
   return copyResult(result);
@@ -177,9 +212,10 @@ swift_compiler_annotate(const SwiftCompilerAnnotationRequest *request) noexcept 
     return copyResult({SWIFT_COMPILER_COMPLETION_CANCELLED, true,
                        requestDocument("cancelled", "The annotation request was cancelled.")});
   }
-  const swift_toolchain::AnnotationRequest backendRequest{request->argumentCount,
-                                                          request->arguments, request->path,
-                                                          request->source, request->sourceLength};
+  const FrontendArguments arguments(request->argumentCount, request->arguments);
+  const swift_toolchain::AnnotationRequest backendRequest{
+      arguments.count(), arguments.values.data(), request->path,
+      request->source,   request->sourceLength,   arguments.options};
   auto result = swift_toolchain::runAnnotation(backendRequest, cancellation);
   endCancellable();
   return copyResult(result);
