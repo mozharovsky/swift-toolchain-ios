@@ -182,6 +182,13 @@ if(BUILD_TESTING)
         "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
         "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
         -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ObjectiveCMethods.cmake")
+    add_test(NAME ObjectiveCAsyncMethods
+      COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+        "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/async-method-tests"
+        "-DTOOLCHAIN_TEST_FRAMEWORKS=${TOOLCHAIN_TEST_FRAMEWORKS}"
+        "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
+        "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
+        -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ObjectiveCAsyncMethods.cmake")
     add_test(NAME InlinedCallFiles
       COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
         "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/inlined-call-tests"
@@ -189,8 +196,8 @@ if(BUILD_TESTING)
         "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
         "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
         -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/InlinedCallFiles.cmake")
-    set_tests_properties(Arm64Objects AnnotationLocations ObjectiveCMethods InlinedCallFiles
-      PROPERTIES TIMEOUT 300)
+    set_tests_properties(Arm64Objects AnnotationLocations ObjectiveCMethods
+      ObjectiveCAsyncMethods InlinedCallFiles PROPERTIES TIMEOUT 300)
     if(TOOLCHAIN_TEST_WASM_SDK)
       add_test(NAME ExistentialMetatypeCasts
         COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"

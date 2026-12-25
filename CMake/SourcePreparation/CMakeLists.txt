@@ -18,7 +18,9 @@ if(TOOLCHAIN_SOURCE_NAME STREQUAL "swift")
     COMMAND "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
     "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/NoncopyableForcedCasts.patch"
     COMMAND "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
-    "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/InlinedCallFiles.patch")
+    "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/InlinedCallFiles.patch"
+    COMMAND "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
+    "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/ObjectiveCAsyncThunks.patch")
 elseif(TOOLCHAIN_SOURCE_NAME STREQUAL "llvm-project")
   set(patch_command "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
     "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/AppleFileSystemMetadata.patch"

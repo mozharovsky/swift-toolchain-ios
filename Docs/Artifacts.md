@@ -196,6 +196,11 @@ The manifest records `inlinedCallFilesPatchSHA256` for the debug information fix
 directive calls a function that their compilers inline, the debug information can name the wrong
 file for the call.
 
+The manifest records `objectiveCAsyncThunksPatchSHA256` for the fix in
+`ObjectiveCAsyncThunks.patch`. Manifests from earlier releases omit it. Their compilers crash on an
+`async` method that Objective-C can call if it runs on the actor of its caller and takes a value such
+as a `Date`.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts

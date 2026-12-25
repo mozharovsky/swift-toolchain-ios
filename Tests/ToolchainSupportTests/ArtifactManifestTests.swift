@@ -208,6 +208,28 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Reads releases that predate the patch for `async` Objective-C methods without claiming the
+    /// fix.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyObjectiveCAsyncThunksPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "objectiveCAsyncThunksPatchSHA256")
+        }
+        #expect(manifest.objectiveCAsyncThunksPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Rejects an identity of this patch that is not a complete SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidObjectiveCAsyncThunksPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["objectiveCAsyncThunksPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -405,6 +427,9 @@ struct ArtifactManifestTests {
                 == original.noncopyableForcedCastsPatchSHA256,
         )
         #expect(restored.inlinedCallFilesPatchSHA256 == original.inlinedCallFilesPatchSHA256)
+        #expect(
+            restored.objectiveCAsyncThunksPatchSHA256 == original.objectiveCAsyncThunksPatchSHA256,
+        )
     }
 
     /// Development inputs must not select another archive or omit its transfer and integrity
@@ -694,6 +719,7 @@ struct ArtifactManifestTests {
             noncopyableTypeCastsPatchSHA256: String(repeating: "1", count: 64),
             noncopyableForcedCastsPatchSHA256: String(repeating: "2", count: 64),
             inlinedCallFilesPatchSHA256: String(repeating: "4", count: 64),
+            objectiveCAsyncThunksPatchSHA256: String(repeating: "5", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),

@@ -101,6 +101,17 @@ from the source, for example top-level code with `await`, its calls now have the
 thunk still has no file. The patch has no counterpart in Swift. Remove it when `createInlinedAt` of
 the pinned revision uses the file of the call.
 
+`ObjectiveCAsyncThunks.patch` applies to the same Swift revision. It backports the change to
+`SILGenBridging.cpp` from swiftlang/swift#92901. Objective-C calls an `async` method through a thunk.
+With `NonisolatedNonsendingByDefault`, such a method runs on the actor of its caller by default. The
+unpatched compiler then applies the convention of each parameter to the next one. It crashes on
+parameters such as `Date`, `URL`, or `Any`, and on `consuming` parameters. A method for a delegate
+protocol crashes it without the `@objc` attribute too. Remove the patch when the pinned revision
+contains the change.
+
+The patch does not change where the method runs. A call from Objective-C has no actor, so the method
+then runs on none.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module
