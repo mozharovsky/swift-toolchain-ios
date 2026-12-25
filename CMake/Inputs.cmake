@@ -91,6 +91,7 @@ foreach(index RANGE ${TOOLCHAIN_LAST_SOURCE})
   set(TOOLCHAIN_${name}_URL
     "https://codeload.github.com/${CMAKE_MATCH_1}/${CMAKE_MATCH_2}/tar.gz/${revision}")
   set(TOOLCHAIN_${name}_SHA256 "${checksum}")
+  set(TOOLCHAIN_${name}_REPOSITORY "${repository}")
   set(TOOLCHAIN_${name}_REVISION "${revision}")
   set(identity "${name}-${revision}")
   set(patches "")

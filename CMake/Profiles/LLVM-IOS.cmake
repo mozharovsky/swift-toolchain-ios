@@ -27,3 +27,6 @@ set(LLVM_ENABLE_ZSTD OFF CACHE BOOL "The profile needs no compressed debug secti
 set(LLVM_ENABLE_LIBXML2 OFF CACHE BOOL "The profile does not need LLVM's optional XML tools." FORCE)
 set(LLVM_ENABLE_LIBEDIT OFF CACHE BOOL "The profile has no terminal editor dependency." FORCE)
 set(LLVM_APPEND_VC_REV OFF CACHE BOOL "Archive inputs use manifest provenance instead of a parent Git checkout." FORCE)
+# Clang reads a module file only if the compiler that wrote it names the same repository and revision.
+set(LLVM_FORCE_VC_REPOSITORY "${TOOLCHAIN_llvm-project_REPOSITORY}" CACHE STRING "Clang reads the module files of the Swift release." FORCE)
+set(LLVM_FORCE_VC_REVISION "${TOOLCHAIN_llvm-project_REVISION}" CACHE STRING "Clang reads the module files of the Swift release." FORCE)
