@@ -198,6 +198,27 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/ObjectiveCMethods.cmake
 ```
 
+## Asynchronous Objective-C method check
+
+This check compiles `Tests/ObjectiveCTests/AsyncMethods.swift` with the packaged simulator compiler,
+with `-O` and with `-Onone`, links the program, and runs it. The program turns on
+`NonisolatedNonsendingByDefault`. A compiler without `ObjectiveCAsyncThunks.patch` crashes on its
+methods. The program calls each method from the main actor, from another actor, and from Objective-C.
+The method must receive the value and run on the actor of a Swift caller. A call from Objective-C has
+no actor.
+
+The check reads the iOS Simulator SDK of the selected Xcode. Its other inputs are those of the arm64
+object check, and the same configuration registers it with CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/async-method-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/ObjectiveCAsyncMethods.cmake
+```
+
 ## Inlined call check
 
 This check compiles `Tests/CodegenTests/InlinedCalls.swift` for arm64 iOS with the packaged simulator

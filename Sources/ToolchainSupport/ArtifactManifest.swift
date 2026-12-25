@@ -66,6 +66,13 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// after a `#sourceLocation` directive. Consumers that show the line of a failed program can
     /// require it.
     package let inlinedCallFilesPatchSHA256: String?
+    /// The identity of the fix for `async` methods that Objective-C can call, absent from releases
+    /// before the patch.
+    ///
+    /// Compilers without this patch crash on such a method if it runs on the actor of its caller
+    /// and takes a value such as a `Date`. Consumers that run the compiler in their own process
+    /// can require it.
+    package let objectiveCAsyncThunksPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -204,6 +211,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let inlinedCallFilesPatchSHA256 {
             try CompilerArtifact.validateChecksum(inlinedCallFilesPatchSHA256)
+        }
+        if let objectiveCAsyncThunksPatchSHA256 {
+            try CompilerArtifact.validateChecksum(objectiveCAsyncThunksPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)
