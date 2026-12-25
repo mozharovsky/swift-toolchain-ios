@@ -95,6 +95,11 @@ compiler, and each native library's content hash. Macro preparation verifies tha
 Packaging rejects missing, stale, or modified cache files before copying them. These receipts detect
 cache integrity failures and are not signed build attestations. Archive builds disable automatic Git revision lookup so upstream tools cannot report a parent checkout as the compiler source. Exact upstream commits remain in the validated manifest.
 
+Clang reads a module file only if the compiler that wrote it has the same repository and revision in
+its version text. The LLVM profile sets both from `Toolchain.lock.json`, so the compiler reads the
+module files of the Swift release. Packaging fails if the bridge has other values than the bootstrap
+clang.
+
 The SDK archive must match the exact SHA-256 in `Toolchain.lock.json`. Packaging never reads an
 installed Apple SDK as guest input. Xcode supplies the SDK only when compiling native libraries
 and the small resource anchor.

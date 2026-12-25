@@ -87,6 +87,20 @@ function(toolchain_inspect_library binary)
   endif()
 endfunction()
 
+# Clang rejects a module file from a compiler with another repository or revision. The bridge must
+# have both texts of the bootstrap clang, so it can read the module files of the Swift release.
+function(toolchain_verify_clang_revision binary version)
+  if(NOT version MATCHES "\\((https://[^ ]+) ([a-f0-9]+)\\)$")
+    message(FATAL_ERROR "The version of the bootstrap clang names no repository and revision.")
+  endif()
+  foreach(text "${CMAKE_MATCH_1}" "${CMAKE_MATCH_2}")
+    file(STRINGS "${binary}" found REGEX "^${text}$" LIMIT_COUNT 1)
+    if(NOT found)
+      message(FATAL_ERROR "The compiler bridge does not contain ${text} of the bootstrap clang.")
+    endif()
+  endforeach()
+endfunction()
+
 # Packaging and verification read the ABI version of the header that the bridge was compiled with.
 function(toolchain_bridge_abi output)
   file(STRINGS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../Sources/CompilerBridge/SwiftCompilerBridge.h"
