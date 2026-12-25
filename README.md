@@ -9,9 +9,9 @@ The AArch64 backend also writes arm64 Mach-O objects for iOS targets. The applic
 the compiler supplies the modules for that target and its own execution environment.
 
 The repository contains a native C ABI bridge, pinned CMake build recipes, and tested maintenance
-tools. Compiler production is an explicit operation. There is no published compiler artifact release
-yet. Passing repository checks does not establish a clean compiler build, device execution, or
-App Store acceptance.
+tools. Compiler production is an explicit operation. The compiled archives are published as
+[pre-releases](https://github.com/mozharovsky/swift-toolchain-ios/releases). Passing repository
+checks does not establish a clean compiler build, device execution, or App Store acceptance.
 
 ## Development
 
