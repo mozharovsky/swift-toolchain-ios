@@ -223,7 +223,7 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
 
 This check compiles `Tests/DiagnosticTests/BuilderClosures.swift` with the packaged simulator
 compiler. Each closure in the file has a statement without a shape and an error mark on its line. The
-compiler must report one error at each mark and nowhere else. A compiler without
+compiler must report one error at each mark and no other error. A compiler without
 `ResultBuilderClosureErrors.patch` crashes. The check uses the inputs of the arm64 object check, and
 the same configuration registers it with CTest.
 

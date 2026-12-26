@@ -230,8 +230,8 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
-    /// Reads releases that predate the patch for errors in closures of result builders without
-    /// claiming the fix.
+    /// Lets `verify-artifact-manifest` read releases that predate the patch for errors in closures
+    /// of result builders, without claiming the fix.
     ///
     /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
     @Test func acceptsLegacyResultBuilderClosureErrorsPatch() throws {
@@ -242,7 +242,8 @@ struct ArtifactManifestTests {
         try manifest.validate()
     }
 
-    /// Rejects an identity of this patch that is not a complete SHA-256 digest.
+    /// Makes `verify-artifact-manifest` reject an identity of this patch that is not a complete
+    /// SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
     @Test func rejectsInvalidResultBuilderClosureErrorsPatchDigest() throws {
