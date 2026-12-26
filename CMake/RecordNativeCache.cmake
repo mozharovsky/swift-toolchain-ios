@@ -29,6 +29,8 @@ file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/ResultBuilderClosureErrors.pat
   builder_errors_patch_hash)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/IndirectGuaranteedArguments.patch"
   indirect_arguments_patch_hash)
+file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/ObjectiveCGenericCasts.patch"
+  generic_casts_patch_hash)
 string(JSON manifest SET "${manifest}" configurationSHA256 "\"${configuration_hash}\"")
 string(JSON manifest SET "${manifest}" frontendPatchSHA256 "\"${patch_hash}\"")
 string(JSON manifest SET "${manifest}" filesystemMetadataPatchSHA256 "\"${metadata_patch_hash}\"")
@@ -51,6 +53,8 @@ string(JSON manifest SET "${manifest}" resultBuilderClosureErrorsPatchSHA256
   "\"${builder_errors_patch_hash}\"")
 string(JSON manifest SET "${manifest}" indirectGuaranteedArgumentsPatchSHA256
   "\"${indirect_arguments_patch_hash}\"")
+string(JSON manifest SET "${manifest}" objectiveCGenericCastsPatchSHA256
+  "\"${generic_casts_patch_hash}\"")
 # The receipt names the compiler that built the bridge stage, which the artifact manifest repeats.
 if(NOT TOOLCHAIN_NATIVE_COMPILER MATCHES "^AppleClang [0-9]+(\\.[0-9]+)*$")
   message(FATAL_ERROR "The native libraries must be built with the selected Xcode's clang.")

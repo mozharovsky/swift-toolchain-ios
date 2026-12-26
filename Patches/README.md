@@ -133,6 +133,19 @@ to the argument, the unpatched compiler can end the argument during the call. Fo
 The patch corrects only programs that the packaged compiler builds. Remove it when the pinned
 revision has the change or no longer has the pass `ARCSequenceOpts`.
 
+`ObjectiveCGenericCasts.patch` applies to the same Swift revision. It changes `DynamicCasts.cpp`,
+which tells the optimizer whether a cast always succeeds. An object of a generic Objective-C class
+does not know its type arguments, so a cast from `NSCache<NSString, Note>` to
+`NSCache<NSString, Count>` always succeeds. The unpatched compiler removes it. The patched compiler
+keeps the call of the Swift runtime, so an application that runs the program can check the cast.
+
+A cast of an array with `as!` keeps only a call that compares the element types. The runtime has one
+type for all arguments of a class, so an application has to treat every such call as unchecked. A cast
+between equal types can still disappear.
+
+The patch does not correct a mistake of Swift. Its tests require that these casts disappear. Keep the
+patch as long as an application needs the calls.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

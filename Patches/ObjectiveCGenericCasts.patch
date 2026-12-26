@@ -1,0 +1,36 @@
+An object of a generic Objective-C class does not know its type arguments, so a cast between two
+types of the same class always succeeds at run time. Swift removes such a cast if it knows the class
+of the source. The program can then use the object with the wrong arguments, and nothing in its code
+shows the cast. With this patch, the cast keeps the call of the Swift runtime unless both types are
+equal or the target is the exact superclass type. The result of the cast stays the same.
+
+Origin: written for this repository. Swift removes these casts on purpose, and its test
+cast_folding_objc_generics.swift requires it.
+
+--- a/lib/SIL/Utils/DynamicCasts.cpp
++++ b/lib/SIL/Utils/DynamicCasts.cpp
+@@ -756,9 +756,11 @@
+       // Imported Objective-C generics don't check the generic parameters, which
+       // are lost at runtime.
+       if (sourceClass->isTypeErasedGenericClass()) {
+-      
++        // The types have different arguments, because equal types returned
++        // above. Keep the call of the runtime. An application can then check the
++        // cast, which would otherwise leave no trace in the program.
+         if (sourceClass == targetClass)
+-          return DynamicCastFeasibility::WillSucceed;
++          return DynamicCastFeasibility::MaySucceed;
+         
+         if (targetClass->isTypeErasedGenericClass()) {
+           // If both classes are ObjC generics, the cast may succeed if the
+@@ -768,7 +770,9 @@
+             return DynamicCastFeasibility::MaySucceed;
+           
+           if (targetClass->isSuperclassOf(sourceClass))
+-            return DynamicCastFeasibility::WillSucceed;
++            return target->isExactSuperclassOf(source)
++                       ? DynamicCastFeasibility::WillSucceed
++                       : DynamicCastFeasibility::MaySucceed;
+ 
+           // In case of ObjectiveC classes, the runtime type can differ from its
+           // declared type. Therefore a cast between (compile-time) unrelated
