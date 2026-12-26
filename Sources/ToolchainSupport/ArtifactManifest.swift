@@ -87,6 +87,12 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// example if a program inserts a string into its own copy. Consumers that run optimized
     /// programs can require it.
     package let indirectGuaranteedArgumentsPatchSHA256: String?
+    /// The identity of the change that keeps casts between generic Objective-C types, absent from
+    /// releases before the patch.
+    ///
+    /// Compilers without this patch remove a cast that changes only the type arguments. Consumers
+    /// that check casts through the functions of the Swift runtime can require it.
+    package let objectiveCGenericCastsPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -234,6 +240,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let indirectGuaranteedArgumentsPatchSHA256 {
             try CompilerArtifact.validateChecksum(indirectGuaranteedArgumentsPatchSHA256)
+        }
+        if let objectiveCGenericCastsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(objectiveCGenericCastsPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)

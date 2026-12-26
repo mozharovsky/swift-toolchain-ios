@@ -219,6 +219,24 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/ObjectiveCAsyncMethods.cmake
 ```
 
+## Generic Objective-C cast check
+
+This check compiles `Tests/ObjectiveCTests/GenericCasts.swift` with the packaged simulator compiler
+and runs the program, with `-Onone`, `-O`, and `-Osize`. The program casts objects to types with other
+type arguments. It counts the calls of the Swift runtime and prints the names of the casts without a
+call. With `-O` and `-Osize`, casts to an equal type and to the exact superclass type must have
+none, and every other cast must have one. The check uses the inputs of the indirect argument check,
+and the same configuration registers it with CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/generic-cast-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/ObjectiveCGenericCasts.cmake
+```
+
 ## Result builder check
 
 This check compiles `Tests/DiagnosticTests/BuilderClosures.swift` with the packaged simulator

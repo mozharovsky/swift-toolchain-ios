@@ -215,6 +215,10 @@ The manifest records `indirectGuaranteedArgumentsPatchSHA256` for the optimizer 
 compilers optimize, a value can end while a call still uses it. For example, a string that the
 program inserts into its own copy can lose its text.
 
+The manifest records `objectiveCGenericCastsPatchSHA256` for the change in
+`ObjectiveCGenericCasts.patch`. Manifests from earlier releases omit it. Their compilers remove a cast
+between two types of the same generic Objective-C class, so an application cannot check it.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts
