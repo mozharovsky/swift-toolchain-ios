@@ -3,10 +3,12 @@ final class Resource {
     /// The number of instances that exist.
     nonisolated(unsafe) static var count = 0
 
+    /// Counts the new instance. The program prints the count during and after a call.
     init() {
         Resource.count += 1
     }
 
+    /// Counts the end of the instance. After an end during the call, the first count is too low.
     deinit {
         Resource.count -= 1
     }
