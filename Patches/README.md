@@ -146,6 +146,15 @@ between equal types can still disappear.
 The patch does not correct a mistake of Swift. Its tests require that these casts disappear. Keep the
 patch as long as an application needs the calls.
 
+`ReferenceStorageComparison.patch` applies to the same Swift revision. It changes `CSRanking.cpp`,
+where the type checker compares members with the same name. The unpatched compiler ends the process if
+both members are `weak` or `unowned` and their types differ. Two programs show this. One reads
+`delegate` of an `AnyObject`, and the other has a subclass that declares an inherited `weak` property
+again with another type. The patched compiler reports ordinary errors, such as an ambiguous use.
+
+Swift has no such change. Remove the patch when the comparison in the pinned revision uses the types
+without their storage.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

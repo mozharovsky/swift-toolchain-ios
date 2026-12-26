@@ -93,6 +93,13 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// Compilers without this patch remove a cast that changes only the type arguments. Consumers
     /// that check casts through the functions of the Swift runtime can require it.
     package let objectiveCGenericCastsPatchSHA256: String?
+    /// The identity of the fix for comparisons of `weak` and `unowned` members, absent from
+    /// releases before the patch.
+    ///
+    /// Compilers without this patch end the process if two members of the same name have such types
+    /// and the types differ, for example if a subclass declares an inherited `weak` property again.
+    /// Consumers that run the compiler in their own process can require it.
+    package let referenceStorageComparisonPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -243,6 +250,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let objectiveCGenericCastsPatchSHA256 {
             try CompilerArtifact.validateChecksum(objectiveCGenericCastsPatchSHA256)
+        }
+        if let referenceStorageComparisonPatchSHA256 {
+            try CompilerArtifact.validateChecksum(referenceStorageComparisonPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)

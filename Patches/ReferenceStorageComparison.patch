@@ -1,0 +1,24 @@
+The type checker compares two members with the same name to find the better one. It took the types of
+the declarations. The type of a `weak` or `unowned` variable is a storage type there, and the solver
+ends the compiler if it has to match two different ones. A member of `AnyObject` that two classes
+declare was enough, or a subclass that declares an inherited `weak` property again with another type.
+With this patch, the type checker compares the types of the values. The compiler then reports the same
+errors as for variables without `weak` and `unowned`.
+
+Origin: written for this repository. Swift's main branch had the same code on 26 December 2026.
+
+--- a/lib/Sema/CSRanking.cpp
++++ b/lib/Sema/CSRanking.cpp
+@@ -639,8 +639,10 @@
+       return completeResult(inProto2);
+   }
+ 
+-  Type type1 = decl1->getInterfaceType();
+-  Type type2 = decl2->getInterfaceType();
++  // Compare the types of the values. The interface type of a 'weak' or
++  // 'unowned' variable is a storage type, which the solver can't match.
++  Type type1 = decl1->getInterfaceType()->getReferenceStorageReferent();
++  Type type2 = decl2->getInterfaceType()->getReferenceStorageReferent();
+ 
+   // Add curried 'self' types if necessary.
+   if (!decl1->hasCurriedSelf())
