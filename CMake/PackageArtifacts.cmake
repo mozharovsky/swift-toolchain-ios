@@ -3,7 +3,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/ArtifactInputs.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ArtifactHelpers.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/StripNativeSymbols.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/VerifyNativeProfile.cmake")
-find_program(TOOLCHAIN_ARCHIVE_TOOL NAMES ditto PATHS /usr/bin NO_DEFAULT_PATH REQUIRED)
+include("${CMAKE_CURRENT_LIST_DIR}/RepeatableArchives.cmake")
 if(NOT DEFINED TOOLCHAIN_ARTIFACT_OUTPUT OR NOT IS_ABSOLUTE "${TOOLCHAIN_ARTIFACT_OUTPUT}")
   message(FATAL_ERROR "Set TOOLCHAIN_ARTIFACT_OUTPUT to a new absolute ignored output directory.")
 endif()
@@ -64,8 +64,10 @@ toolchain_guest_foundation_record(guest_foundation_record "${device_foundation}"
 set(names "${device_names}")
 set(macro_sdk "${TOOLCHAIN_ARTIFACT_OUTPUT}/Development/MacroBuildSupport")
 set(macro_sdk_archive "${TOOLCHAIN_ARTIFACT_OUTPUT}/Archives/MacroBuildSupport.zip")
-execute_process(COMMAND "${TOOLCHAIN_ARCHIVE_TOOL}" -c -k --keepParent --norsrc "${macro_sdk}" "${macro_sdk_archive}"
-  COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env TZ=UTC git -C "${TOOLCHAIN_REPOSITORY_ROOT}"
+  show -s --format=%cd --date=format-local:%Y%m%d%H%M.%S HEAD
+  OUTPUT_VARIABLE archive_time OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+toolchain_write_archive("${macro_sdk}" "${macro_sdk_archive}" "${archive_time}")
 file(SHA256 "${macro_sdk_archive}" macro_sdk_checksum)
 file(SIZE "${macro_sdk_archive}" macro_sdk_bytes)
 set(macro_sdk_record "{\"archive\":\"MacroBuildSupport.zip\",\"checksum\":\"${macro_sdk_checksum}\",\"archiveBytes\":${macro_sdk_bytes}}")
@@ -100,8 +102,8 @@ foreach(name IN LISTS names)
   execute_process(COMMAND xcodebuild -create-xcframework ${framework_arguments}
     -output "${xcframework}" COMMAND_ERROR_IS_FATAL ANY)
   set(archive "${TOOLCHAIN_ARTIFACT_OUTPUT}/Archives/${name}.zip")
-  execute_process(COMMAND "${TOOLCHAIN_ARCHIVE_TOOL}" -c -k --keepParent --norsrc "${xcframework}" "${archive}"
-    COMMAND_ERROR_IS_FATAL ANY)
+  toolchain_sort_xcframework("${xcframework}")
+  toolchain_write_archive("${xcframework}" "${archive}" "${archive_time}")
   file(SHA256 "${archive}" checksum)
   file(SIZE "${archive}" bytes)
   set(record "{}")
