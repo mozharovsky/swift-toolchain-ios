@@ -179,6 +179,9 @@ It checks that exported and imported global symbol names remain identical and th
 size does not increase before replacing the staged file. Archive and executable checksums describe
 the resulting binaries. Applications sign their embedded frameworks after packaging.
 
+Every file in an archive has the time of the producer commit, and `Info.plist` lists the device slice
+first. Packaging the same binaries again from the same commit gives the same archive checksums.
+
 The manifest records `webAssemblyStackifyPatchSHA256` for the backported WebAssembly
 stackification fix. Manifests from earlier releases omit it. Their compilers can produce wrong
 overflow checks when a program enables the wide-arithmetic target feature.

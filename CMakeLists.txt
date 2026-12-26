@@ -100,6 +100,11 @@ if(BUILD_TESTING)
       "-DTOOLCHAIN_TEST_LOADER=$<TARGET_FILE:StrippedLibraryTests>"
       -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/StripNativeSymbols.cmake")
     set_tests_properties(StripNativeSymbols PROPERTIES TIMEOUT 20)
+    add_test(NAME RepeatableArchives COMMAND "${CMAKE_COMMAND}"
+      "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+      "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/repeatable-archive-tests"
+      -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/RepeatableArchives.cmake")
+    set_tests_properties(RepeatableArchives PROPERTIES TIMEOUT 20)
     file(GLOB_RECURSE native_sources CONFIGURE_DEPENDS
       "${CMAKE_SOURCE_DIR}/Sources/CompilerBridge/*.cpp"
       "${CMAKE_SOURCE_DIR}/Sources/CompilerBridge/*.h"
