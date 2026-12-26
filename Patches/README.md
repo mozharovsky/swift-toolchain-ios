@@ -112,6 +112,17 @@ contains the change.
 The patch does not change where the method runs. A call from Objective-C has no actor, so the method
 then runs on none.
 
+`ResultBuilderClosureErrors.patch` applies to the same Swift revision. It changes `CSDiagnostics.cpp`,
+which writes the errors of the type checker. SwiftUI's builder accepts any value, and the result is a
+view only if every value is one. A statement such as `print("x")` breaks this condition. If the
+closure belongs to a `#Preview` at file scope or to the initial value of a property, the unpatched
+compiler finds no declaration around it and crashes. The patched compiler reports the error at the
+statement.
+
+Swift has no such change. Its tests record the crash in
+`validation-test/crashers/Sema/RequirementFailure-getDeclRef-159eb9.swift`. Remove the patch when the
+pinned revision has that file in `crashers_fixed`.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

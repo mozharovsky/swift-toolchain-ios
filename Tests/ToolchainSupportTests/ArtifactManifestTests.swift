@@ -230,6 +230,28 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Reads releases that predate the patch for errors in closures of result builders without
+    /// claiming the fix.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyResultBuilderClosureErrorsPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "resultBuilderClosureErrorsPatchSHA256")
+        }
+        #expect(manifest.resultBuilderClosureErrorsPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Rejects an identity of this patch that is not a complete SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidResultBuilderClosureErrorsPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["resultBuilderClosureErrorsPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -429,6 +451,10 @@ struct ArtifactManifestTests {
         #expect(restored.inlinedCallFilesPatchSHA256 == original.inlinedCallFilesPatchSHA256)
         #expect(
             restored.objectiveCAsyncThunksPatchSHA256 == original.objectiveCAsyncThunksPatchSHA256,
+        )
+        #expect(
+            restored.resultBuilderClosureErrorsPatchSHA256
+                == original.resultBuilderClosureErrorsPatchSHA256,
         )
     }
 
@@ -720,6 +746,7 @@ struct ArtifactManifestTests {
             noncopyableForcedCastsPatchSHA256: String(repeating: "2", count: 64),
             inlinedCallFilesPatchSHA256: String(repeating: "4", count: 64),
             objectiveCAsyncThunksPatchSHA256: String(repeating: "5", count: 64),
+            resultBuilderClosureErrorsPatchSHA256: String(repeating: "6", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),
