@@ -210,6 +210,11 @@ The manifest records `resultBuilderClosureErrorsPatchSHA256` for the type checke
 `ResultBuilderClosureErrors.patch`. Manifests from earlier releases omit it. Their compilers can
 crash instead of reporting an error in the closure of a `#Preview`.
 
+The manifest records `indirectGuaranteedArgumentsPatchSHA256` for the optimizer fix in
+`IndirectGuaranteedArguments.patch`. Manifests from earlier releases omit it. In a program that their
+compilers optimize, a value can end while a call still uses it. For example, a string that the
+program inserts into its own copy can lose its text.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts
