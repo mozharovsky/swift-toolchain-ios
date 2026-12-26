@@ -1,0 +1,24 @@
+The optimizer deletes a pair of a retain and a release if nothing between them needs the object. For
+a call, it asks whether an argument may alias the object. An argument that the call takes by address
+never does, because an address is no reference. The memory at the address can still hold the
+reference, and the call can release the last other one. The object then ended during the call. With
+this patch, such an argument counts as a use of the object unless its type holds no reference.
+
+Origin: written for this repository. Swift's main branch had the same code on 26 December 2026.
+swiftlang/swift#94241 made the same function treat non-escapable arguments as uses.
+
+--- a/lib/SILOptimizer/Analysis/ARCAnalysis.cpp
++++ b/lib/SILOptimizer/Analysis/ARCAnalysis.cpp
+@@ -501,6 +501,12 @@
+     if (!Params[i].isGuaranteedInCaller())
+       continue;
+     SILValue Op = FAS.getArgumentsWithoutIndirectResults()[i];
++    // An indirect argument is an address. Alias analysis can only tell that the
++    // address does not alias Ptr, but the memory at the address can still
++    // contain a reference to Ptr. Be conservative.
++    if (Op->getType().isAddress() &&
++        !Op->getType().isTrivial(*FAS.getFunction()))
++      return true;
+     if (AA->mayAlias(Op, Ptr))
+       return true;
+   }

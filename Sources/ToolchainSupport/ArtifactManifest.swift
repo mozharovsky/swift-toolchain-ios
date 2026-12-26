@@ -80,6 +80,13 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// `#Preview` whose closure calls `print` before its view. Consumers that run the compiler in
     /// their own process can require it.
     package let resultBuilderClosureErrorsPatchSHA256: String?
+    /// The identity of the optimizer fix for arguments that a call takes by address, absent from
+    /// releases before the patch.
+    ///
+    /// Compilers without this patch can end the lifetime of such an argument during the call, for
+    /// example if a program inserts a string into its own copy. Consumers that run optimized
+    /// programs can require it.
+    package let indirectGuaranteedArgumentsPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -224,6 +231,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let resultBuilderClosureErrorsPatchSHA256 {
             try CompilerArtifact.validateChecksum(resultBuilderClosureErrorsPatchSHA256)
+        }
+        if let indirectGuaranteedArgumentsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(indirectGuaranteedArgumentsPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)

@@ -22,7 +22,9 @@ if(TOOLCHAIN_SOURCE_NAME STREQUAL "swift")
     COMMAND "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
     "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/ObjectiveCAsyncThunks.patch"
     COMMAND "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
-    "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/ResultBuilderClosureErrors.patch")
+    "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/ResultBuilderClosureErrors.patch"
+    COMMAND "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
+    "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/IndirectGuaranteedArguments.patch")
 elseif(TOOLCHAIN_SOURCE_NAME STREQUAL "llvm-project")
   set(patch_command "${TOOLCHAIN_PATCH}" -p1 --forward --fuzz=0 --input
     "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/AppleFileSystemMetadata.patch"

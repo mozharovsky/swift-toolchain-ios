@@ -123,6 +123,16 @@ Swift has no such change. Its tests record the crash in
 `validation-test/crashers/Sema/RequirementFailure-getDeclRef-159eb9.swift`. Remove the patch when the
 pinned revision has that file in `crashers_fixed`.
 
+`IndirectGuaranteedArguments.patch` applies to the same Swift revision. It changes `ARCAnalysis.cpp`,
+which tells the optimizer whether a call needs an object alive. A generic function that the compiler
+does not specialize takes its argument by address. If the call also releases the last other reference
+to the argument, the unpatched compiler can end the argument during the call. For example,
+`copy.insert(contentsOf: text, at: copy.startIndex)` can insert zero bytes if `copy` is a copy of
+`text`. The patched compiler keeps every such argument alive until the call returns.
+
+The patch corrects only programs that the packaged compiler builds. Remove it when the pinned
+revision has the change or no longer has the pass `ARCSequenceOpts`.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

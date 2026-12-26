@@ -236,6 +236,24 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/ResultBuilderClosures.cmake
 ```
 
+## Indirect argument check
+
+This check compiles `Tests/CodegenTests/IndirectArguments.swift` with the packaged simulator compiler
+and runs the program, with `-Onone`, `-O`, and `-Osize`. Two calls in the program take a value by
+address and release the last other reference to it. A compiler without
+`IndirectGuaranteedArguments.patch` gives the wrong output with optimization. The check reads the iOS
+Simulator SDK of the selected Xcode. Its other inputs are those of the arm64 object check, and the
+same configuration registers it with CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/indirect-argument-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/IndirectArguments.cmake
+```
+
 ## Inlined call check
 
 This check compiles `Tests/CodegenTests/InlinedCalls.swift` for arm64 iOS with the packaged simulator
