@@ -73,6 +73,13 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// and takes a value such as a `Date`. Consumers that run the compiler in their own process
     /// can require it.
     package let objectiveCAsyncThunksPatchSHA256: String?
+    /// The identity of the fix for errors in closures of result builders, absent from releases
+    /// before the patch.
+    ///
+    /// Compilers without this patch can crash instead of reporting an error, for example in a
+    /// `#Preview` whose closure calls `print` before its view. Consumers that run the compiler in
+    /// their own process can require it.
+    package let resultBuilderClosureErrorsPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -214,6 +221,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let objectiveCAsyncThunksPatchSHA256 {
             try CompilerArtifact.validateChecksum(objectiveCAsyncThunksPatchSHA256)
+        }
+        if let resultBuilderClosureErrorsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(resultBuilderClosureErrorsPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)

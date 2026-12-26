@@ -1,0 +1,29 @@
+The type checker needs a declaration for the errors that it writes about an unmet requirement. For
+a closure of a result builder, it took the declaration around the closure. A macro expansion at file
+scope and the initial value of a property have no such declaration. The compiler then used a null
+pointer and crashed before it wrote the error. With this patch, it looks for another declaration in
+that case, as it does for other expected types.
+
+Origin: written for this repository. Swift's main branch and release/6.5.x had the same code on
+26 December 2026. Swift's tests record the crash in
+validation-test/crashers/Sema/RequirementFailure-getDeclRef-159eb9.swift.
+
+--- a/lib/Sema/CSDiagnostics.cpp
++++ b/lib/Sema/CSDiagnostics.cpp
+@@ -318,8 +318,14 @@
+     // and its contextual requirements, it means that affected declaration
+     // is a declarer of a contextual "result" type e.g. member of a
+     // type, local function etc.
+-    if (contextualPurpose == CTP_ReturnStmt)
+-      return cast<ValueDecl>(getDC()->getAsDecl());
++    //
++    // A closure that a result builder transforms has this purpose too. It can
++    // be in a context without a value declaration, e.g. in a macro expansion
++    // at file scope or in an initial value. Keep looking for one then.
++    if (contextualPurpose == CTP_ReturnStmt) {
++      if (auto *D = dyn_cast_or_null<ValueDecl>(getDC()->getAsDecl()))
++        return D;
++    }
+ 
+     if (contextualPurpose == CTP_DefaultParameter ||
+         contextualPurpose == CTP_AutoclosureDefaultParameter) {

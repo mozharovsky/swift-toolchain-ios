@@ -206,6 +206,10 @@ The manifest records `objectiveCAsyncThunksPatchSHA256` for the fix in
 `async` method that Objective-C can call if it runs on the actor of its caller and takes a value such
 as a `Date`.
 
+The manifest records `resultBuilderClosureErrorsPatchSHA256` for the type checker fix in
+`ResultBuilderClosureErrors.patch`. Manifests from earlier releases omit it. Their compilers can
+crash instead of reporting an error in the closure of a `#Preview`.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts
