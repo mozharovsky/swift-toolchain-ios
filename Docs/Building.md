@@ -254,6 +254,23 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/ResultBuilderClosures.cmake
 ```
 
+## Weak member check
+
+This check compiles `Tests/DiagnosticTests/WeakMembers.swift` with the packaged simulator compiler.
+The file reads `weak` and `unowned` members whose name has two declarations with different types. The
+compiler must report the marked errors and no other error. A compiler without
+`ReferenceStorageComparison.patch` ends at the first such member. The check uses the inputs of the
+result builder check, and the same configuration registers it with CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/weak-member-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/WeakMembers.cmake
+```
+
 ## Indirect argument check
 
 This check compiles `Tests/CodegenTests/IndirectArguments.swift` with the packaged simulator compiler

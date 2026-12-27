@@ -299,6 +299,29 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Lets `verify-artifact-manifest` read releases that predate the patch for comparisons of
+    /// `weak` and `unowned` members, without claiming the fix.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyReferenceStorageComparisonPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "referenceStorageComparisonPatchSHA256")
+        }
+        #expect(manifest.referenceStorageComparisonPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Makes `verify-artifact-manifest` reject an identity of this patch that is not a complete
+    /// SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidReferenceStorageComparisonPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["referenceStorageComparisonPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -510,6 +533,10 @@ struct ArtifactManifestTests {
         #expect(
             restored.objectiveCGenericCastsPatchSHA256
                 == original.objectiveCGenericCastsPatchSHA256,
+        )
+        #expect(
+            restored.referenceStorageComparisonPatchSHA256
+                == original.referenceStorageComparisonPatchSHA256,
         )
     }
 
@@ -804,6 +831,7 @@ struct ArtifactManifestTests {
             resultBuilderClosureErrorsPatchSHA256: String(repeating: "6", count: 64),
             indirectGuaranteedArgumentsPatchSHA256: String(repeating: "7", count: 64),
             objectiveCGenericCastsPatchSHA256: String(repeating: "8", count: 64),
+            referenceStorageComparisonPatchSHA256: String(repeating: "9", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),
