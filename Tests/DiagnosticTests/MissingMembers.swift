@@ -119,6 +119,12 @@ final class Store: Model {}
 /// Gives wrapped properties an initial value that does not exist. The compiler compares the type of
 /// each wrapper with the type of the value and must still name what is missing.
 struct Screen {
+    /// A constant with an error. The error belongs only here and not to the property below.
+    static let best = Book.missing // error: type 'Book' has no member 'missing'
+
+    /// A property that starts with the constant. Swift 6.4 adds a useless error here.
+    @Kept var favorite = Screen.best
+
     /// A missing member of a type.
     @Kept var count = Book.missing // error: type 'Book' has no member 'missing'
 

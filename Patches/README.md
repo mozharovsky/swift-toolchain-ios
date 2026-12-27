@@ -187,9 +187,9 @@ missing member.
 - For an argument with `!` whose value has several declarations, the solver accepts the hole too.
   Swift's pull request 95856 proposes this change.
 - For the initial value of a property with a wrapper, as in `@Published var store = Store.missing`,
-  the solver accepts that the wrapper's type is equal to the hole. If the value is an unknown name,
-  the unpatched compiler reports the name and adds the useless error. Swift's issue 94396 describes
-  this case.
+  the solver accepts that the wrapper's type is equal to the hole. If the value is an unknown name or
+  a constant whose declaration has an error, the unpatched compiler reports that error and adds the
+  useless one. Swift's issue 94396 describes this case.
 
 Swift 6.3 reported these errors. Remove the patch when the pinned revision reports them again.
 
