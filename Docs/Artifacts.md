@@ -227,8 +227,9 @@ The manifest records `referenceStorageComparisonPatchSHA256` for the type checke
 process if they compare two `weak` or `unowned` members with the same name and different types.
 
 The manifest records `completionResultsPatchSHA256` for the change in `CompletionResults.patch`.
-Manifests from earlier releases omit it. Their completion rows never carry `unsafe`, and the
-description of a parameter without a label shows only its type.
+Manifests from earlier releases omit it. Their completion rows never carry `unsafe`. Their
+descriptions write the name of a parameter without a label as if it were a label, as in
+`font(font: Font?)`. They show only the label of a parameter that has a label and a name.
 
 The manifest records `missingMemberErrorsPatchSHA256` for the type checker fix in
 `MissingMemberErrors.patch`. Manifests from earlier releases omit it. Their compilers report "failed
