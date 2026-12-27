@@ -152,8 +152,8 @@ both members are `weak` or `unowned` and their types differ. Two programs show t
 `delegate` of an `AnyObject`, and the other has a subclass that declares an inherited `weak` property
 again with another type. The patched compiler reports ordinary errors, such as an ambiguous use.
 
-Swift has no such change. Remove the patch when the comparison in the pinned revision uses the types
-without their storage.
+Swift's pull request 95854 proposes this change. Remove the patch when the comparison in the pinned
+revision uses the types without their storage.
 
 `CompletionResults.patch` applies to the same Swift revision and changes the completion library.
 Swift's completion results do not say whether a declaration is unsafe. The patch adds this fact to
@@ -184,7 +184,7 @@ missing member.
 - For an implicitly unwrapped argument of a missing function, the solver accepts the hole. This is
   Swift's pull request 94462.
 - For an argument with `!` whose value has several declarations, the solver accepts the hole too.
-  Swift has no such change.
+  Swift's pull request 95856 proposes this change.
 
 Swift 6.3 reported these errors. Remove the patch when the pinned revision reports them again.
 
