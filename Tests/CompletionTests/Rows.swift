@@ -19,10 +19,10 @@ struct Shelf {
     /// A row that is unsafe because of a parameter.
     func read(_ pointer: UnsafePointer<Int>) {}
 
-    /// Two rows. Only the one with the optional argument is unsafe.
+    /// Two rows. Both are unsafe, because a use of a member counts every parameter.
     func open(_ index: Int, error: UnsafePointer<Int>? = nil) {}
 
-    /// Two rows. Neither has an argument for the address.
+    /// Two rows without an argument for the address. Both are unsafe because of its type.
     func log(_ index: Int, at address: UnsafeRawPointer = #dsohandle, width: Int = 1) {}
 
     /// A row that is unsafe because of the closure's parameter.
@@ -47,6 +47,17 @@ func list(_ shelf: Shelf) {
 func cast() {
     unsafeBit
 }
+
+/// Two rows for a call and one for a reference. The call that leaves out `source` is safe.
+func restock(_ count: Int, from source: UnsafeRawPointer? = nil) {}
+
+/// Holds the cursor after `resto` where a call can stand.
+func callRestock() {
+    resto
+}
+
+/// Holds the cursor after `resto` where the context asks for the function itself.
+let restocker: (Int, UnsafeRawPointer?) -> Void = resto
 
 /// Holds the cursor after the at sign of a parameter's type.
 func run(_ action: @MainActor () -> Void) {}

@@ -160,9 +160,10 @@ Swift's completion results do not say whether a declaration is unsafe. The patch
 each result and to the module cache on disk. It follows the rules of `TypeCheckUnsafe.cpp`. A
 declaration with `@unsafe` is unsafe, and one with `@safe` is not. Any other declaration is unsafe if
 its type, or the type that declares it, is unsafe. For an initializer, the type that it creates
-counts too, because an extension of a protocol can declare it. A result that leaves out the arguments
-with default values does not count the types of these parameters. The patched cache has a version
-number that Swift does not use, so neither compiler reads the entries of the other.
+counts too, because an extension of a protocol can declare it. A call of a function outside a type
+can leave out an argument whose default value is `nil`. Swift does not report the type of this
+argument, and the result does not count it either. The patched cache has a version number that Swift
+does not use, so neither compiler reads the entries of the other.
 
 The patch also removes a colon from the filter name of a parameter without any name. The bridge asks
 Swift for the names of parameters without a label, and Swift marks them as annotations. The filter
@@ -185,11 +186,11 @@ missing member.
   Swift's pull request 94462.
 - For an argument with `!` whose value has several declarations, the solver accepts the hole too.
   Swift's pull request 95856 proposes this change.
-
 - For the initial value of a property with a wrapper, as in `@Published var store = Store.missing`,
   the solver accepts that the wrapper's type is equal to the hole. If the value is an unknown name,
   the unpatched compiler reports the name and adds the useless error. Swift's issue 94396 describes
   this case.
+
 Swift 6.3 reported these errors. Remove the patch when the pinned revision reports them again.
 
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit

@@ -2,11 +2,11 @@ base() | base() | base() | unsafe
 check(:) | check(_ pointer: UnsafePointer<Int>) | check(<#T##pointer: UnsafePointer<Int>##UnsafePointer<Int>#>) |
 filter(:) | filter(_ isIncluded: (Int) -> Bool) | filter(<#T##isIncluded: (Int) -> Bool##(Int) -> Bool#>) |
 force() | force() | force() | unsafe
-log(:) | log(_ index: Int) | log(<#T##index: Int##Int#>) |
-log(:width:) | log(_ index: Int, width: Int) | log(<#T##index: Int##Int#>, width: <#T##Int#>) |
+log(:) | log(_ index: Int) | log(<#T##index: Int##Int#>) | unsafe
+log(:width:) | log(_ index: Int, width: Int) | log(<#T##index: Int##Int#>, width: <#T##Int#>) | unsafe
 mark() | mark(_: Int) | mark(<#T##Int#>) |
 move(to:width:) | move(to place: Int, width: Int) | move(to: <#T##Int#>, width: <#T##Int#>) |
-open(:) | open(_ index: Int) | open(<#T##index: Int##Int#>) |
+open(:) | open(_ index: Int) | open(<#T##index: Int##Int#>) | unsafe
 open(:error:) | open(_ index: Int, error: UnsafePointer<Int>?) | open(<#T##index: Int##Int#>, error: <#T##UnsafePointer<Int>?#>) | unsafe
 paint(:) | paint(_ color: Int) | paint(<#T##color: Int##Int#>) |
 read(:) | read(_ pointer: UnsafePointer<Int>) | read(<#T##pointer: UnsafePointer<Int>##UnsafePointer<Int>#>) | unsafe

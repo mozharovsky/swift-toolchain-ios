@@ -281,9 +281,10 @@ This check completes in `Tests/CompletionTests/Rows.swift` with the packaged sim
 compares the rows of the type `Shelf` with `Tests/CompletionTests/Rows.txt`. Each line holds the
 name, the description, and the inserted text of a row, and `unsafe` if the row carries that key. The
 check then completes a function and an initializer of the standard library in two processes, and the
-second one reads the rows from the module cache on disk. At last, it compares the kinds of two
-positions after an at sign and of the start of a computed property. The check uses the inputs of the
-result builder check, and the same configuration registers it with CTest.
+second one must read the rows from the module cache on disk. It also completes a function as a call
+and as a reference. At last, it compares the kinds of two positions after an at sign and of the
+start of a computed property. The check uses the inputs of the result builder check, and the same
+configuration registers it with CTest.
 
 ```sh
 mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \

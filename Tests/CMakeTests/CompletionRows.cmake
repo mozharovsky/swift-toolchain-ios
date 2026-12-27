@@ -1,7 +1,8 @@
 # The check completes in a file with the packaged simulator compiler in a booted iOS Simulator. It
 # compares the rows of a type's members with Rows.txt, so the names keep their form and the
-# descriptions keep the names of the parameters. It then completes a function of the standard library
-# twice. The second process reads the row from the module cache on disk. At last it compares the kinds
+# descriptions keep the names of the parameters. It then completes a function of the standard
+# library twice. The second process reads the row from the module cache on disk. Two more
+# completions show a function as a call and as a reference. At last the check compares the kinds
 # of the positions after an at sign.
 foreach(input TOOLCHAIN_TEST_FRAMEWORKS TOOLCHAIN_TEST_SIMULATOR TOOLCHAIN_BOOTSTRAP_ROOT)
   if(NOT DEFINED ${input} OR "${${input}}" STREQUAL "")
@@ -74,29 +75,47 @@ if(NOT actual STREQUAL expected)
   message(FATAL_ERROR "The completion lists\n${actual}instead of\n${expected}")
 endif()
 
+# Requires a row that starts with the text and ends with the safety, which is empty or "unsafe".
+# Other names can contain the letters before the cursor, so the list has more rows.
+function(expect_row rows start safety)
+  string(FIND "\n${rows}" "\n${start} |" position)
+  if(position EQUAL -1)
+    message(FATAL_ERROR "The completion lists\n${rows}without\n${start}")
+  endif()
+  string(SUBSTRING "${rows}" ${position} -1 row)
+  string(REGEX REPLACE "\n.*" "" row "${row}")
+  string(REGEX REPLACE "^.*\\| ?" "" actual "${row}")
+  if(NOT actual STREQUAL "${safety}")
+    message(FATAL_ERROR "The row must end with \"${safety}\": ${row}")
+  endif()
+endfunction()
+
 completion_rows(first "    unsafeBit")
-file(GLOB cache "${TOOLCHAIN_TEST_ROOT}/CompletionCache/*")
-completion_rows(second "    unsafeBit")
-if(cache STREQUAL "")
+file(GLOB written "${TOOLCHAIN_TEST_ROOT}/CompletionCache/*")
+if(written STREQUAL "")
   message(FATAL_ERROR "The completion wrote no module cache.")
 endif()
-# The filter also finds the names that contain its letters. An extension of a protocol declares the
-# initializer of the pointer, so only its type is unsafe.
-foreach(rows IN ITEMS "${first}" "${second}")
-  foreach(expected IN ITEMS
-      "unsafeBitCast(:to:) | unsafeBitCast(_ x: T, to type: U.Type) |"
-      "UnsafeRawPointer(bitPattern:) | UnsafeRawPointer(bitPattern: Int) |")
-    string(FIND "\n${rows}" "\n${expected}" start)
-    if(start EQUAL -1)
-      message(FATAL_ERROR "The completion lists\n${rows}without\n${expected}")
-    endif()
-    string(SUBSTRING "${rows}" ${start} -1 row)
-    string(REGEX REPLACE "\n.*" "" row "${row}")
-    if(NOT row MATCHES " unsafe$")
-      message(FATAL_ERROR "The row is not unsafe: ${row}")
-    endif()
-  endforeach()
+# A process that cannot read the cache writes it again, which changes the time of a file.
+execute_process(COMMAND touch -t 202001010000 ${written} COMMAND_ERROR_IS_FATAL ANY)
+completion_rows(second "    unsafeBit")
+file(GLOB cache "${TOOLCHAIN_TEST_ROOT}/CompletionCache/*")
+foreach(file IN LISTS cache)
+  file(TIMESTAMP "${file}" year "%Y")
+  if(NOT year EQUAL 2020)
+    message(FATAL_ERROR "The second completion wrote ${file} instead of reading the cache.")
+  endif()
 endforeach()
+# An extension of a protocol declares the initializer of the pointer, so only its type is unsafe.
+foreach(rows IN ITEMS "${first}" "${second}")
+  expect_row("${rows}" "unsafeBitCast(:to:) | unsafeBitCast(_ x: T, to type: U.Type)" unsafe)
+  expect_row("${rows}" "UnsafeRawPointer(bitPattern:) | UnsafeRawPointer(bitPattern: Int)" unsafe)
+endforeach()
+
+completion_rows(calls "    resto")
+expect_row("${calls}" "restock(:) | restock(_ count: Int)" "")
+expect_row("${calls}" "restock(:from:) | restock(_ count: Int, from source: UnsafeRawPointer?)" unsafe)
+completion_rows(references "-> Void = resto")
+expect_row("${references}" "restock(_:from:) | restock(_:from:)" unsafe)
 
 completion_rows(parameter "func run(_ action: @")
 completion_rows(inherited "struct Crate: @")

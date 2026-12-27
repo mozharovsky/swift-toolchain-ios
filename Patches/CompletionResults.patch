@@ -35,15 +35,15 @@ Origin: written for this repository. Swift has no such change.
    CodeCompletionString *getCompletionString() const { return CompletionString; }
  
    NullTerminatedStringRef getModuleName() const { return ModuleName; }
-@@ -691,6 +696,8 @@
-   }
+@@ -692,6 +697,8 @@
  
    bool isSystem() const { return getContextFreeResult().isSystem(); }
-+
-+  bool isUnsafe() const { return getContextFreeResult().isUnsafe(); }
  
++  bool isUnsafe() const { return getContextFreeResult().isUnsafe(); }
++
    CodeCompletionResultTypeRelation getExpectedTypeRelation() const {
      return TypeDistance;
+   }
 --- a/lib/IDE/CodeCompletionCache.cpp
 +++ b/lib/IDE/CodeCompletionCache.cpp
 @@ -105,7 +105,7 @@
@@ -81,11 +81,7 @@ Origin: written for this repository. Swift has no such change.
        LE.write(addString(R->getModuleName()));         // index into strings
 --- a/lib/IDE/CodeCompletionResult.cpp
 +++ b/lib/IDE/CodeCompletionResult.cpp
-@@ -12,9 +12,12 @@
- 
- #include "swift/IDE/CodeCompletionResult.h"
- #include "CodeCompletionDiagnostics.h"
-+#include "CodeCompletionStringBuilder.h"
+@@ -15,6 +15,8 @@
  #include "swift/AST/ASTDemangler.h"
  #include "swift/AST/Decl.h"
  #include "swift/AST/Module.h"
@@ -94,15 +90,16 @@ Origin: written for this repository. Swift has no such change.
  #include "swift/Basic/Assertions.h"
  #include "swift/IDE/CodeCompletionResultPrinter.h"
  #include "swift/IDE/CodeCompletionResultSink.h"
-@@ -216,6 +219,62 @@
-   }
- }
- 
-+/// Whether strict memory safety reports a use of \p D that has the arguments of
-+/// \p Str.
+@@ -213,7 +215,65 @@
+     return NullTerminatedStringRef(NameOS.str(), Sink.getAllocator());
+   } else {
+     return "";
++  }
++}
++
++/// Whether strict memory safety reports a use of \p D as \p Str writes it.
 +///
-+/// This follows the check in TypeCheckUnsafe.cpp, but ignores a parameter with a
-+/// default value if the string leaves its argument out.
++/// This follows the checks in TypeCheckUnsafe.cpp and TypeCheckEffects.cpp.
 +static bool isUnsafeToUse(const Decl *D, const CodeCompletionString *Str) {
 +  auto *VD = dyn_cast<ValueDecl>(D);
 +  if (!VD || isa<ModuleDecl>(VD))
@@ -133,9 +130,14 @@ Origin: written for this repository. Swift has no such change.
 +  if (FnTy && VD->hasCurriedSelf()) {
 +    Ty = FnTy->getResult();
 +    FnTy = Ty->getAs<AnyFunctionType>();
-+  }
-+  auto *Params = VD->getParameterList();
-+  if (!FnTy || !Params || FnTy->getNumParams() != Params->size())
+   }
++
++  // A use of a member counts every type of its signature. A call of another
++  // function doesn't count an argument that it leaves out if the default value
++  // is nil.
++  auto *FD = dyn_cast<FuncDecl>(VD);
++  if (!FD || DC->isTypeContext() || !FnTy ||
++      FnTy->getNumParams() != FD->getParameters()->size())
 +    return Ty->isUnsafe();
 +
 +  bool ShowsDefaults =
@@ -143,21 +145,18 @@ Origin: written for this repository. Swift has no such change.
 +        return C.is(
 +            CodeCompletionString::Chunk::ChunkKind::CallArgumentDefaultBegin);
 +      });
-+  for (unsigned I : indices(*Params)) {
-+    auto *PD = Params->get(I);
-+    if (PD->isDefaultArgument() &&
-+        !(ShowsDefaults && hasInterestingDefaultValue(PD)))
++  for (unsigned I : indices(*FD->getParameters())) {
++    auto Default = FD->getParameters()->get(I)->getDefaultArgumentKind();
++    if (Default == DefaultArgumentKind::NilLiteral && !ShowsDefaults)
 +      continue;
 +    if (FnTy->getParams()[I].getPlainType()->isUnsafe())
 +      return true;
 +  }
 +  return FnTy->getResult()->isUnsafe();
-+}
-+
+ }
+ 
  ContextFreeCodeCompletionResult *
- ContextFreeCodeCompletionResult::createDeclResult(
-     CodeCompletionResultSink &Sink, CodeCompletionString *CompletionString,
-@@ -230,7 +289,7 @@
+@@ -230,7 +290,7 @@
    if (Sink.shouldProduceContextFreeResults()) {
      ResultType = ResultType.usrBasedType(Sink.getUSRTypeArena());
    }
@@ -166,7 +165,7 @@ Origin: written for this repository. Swift has no such change.
        CodeCompletionResultKind::Declaration,
        static_cast<uint8_t>(getCodeCompletionDeclKind(AssociatedDecl)),
        CodeCompletionOperatorKind::None, getCompletionMacroRoles(AssociatedDecl),
-@@ -239,6 +298,8 @@
+@@ -239,6 +299,8 @@
        NotRecommended, DiagnosticSeverity, DiagnosticMessage,
        getCodeCompletionResultFilterName(CompletionString, Sink.getAllocator()),
        /*NameForDiagnostics=*/getDeclNameForDiagnostics(AssociatedDecl, Sink));
@@ -237,3 +236,16 @@ Origin: written for this repository. Swift has no such change.
      if (IsSuperRefExpr && CurrentMethod &&
          CurrentMethod->getOverriddenDecl() == CD)
        Builder.addFlair(CodeCompletionFlairBit::SuperChain);
+@@ -1829,6 +1836,12 @@
+                         getSemanticContext(AFD, Reason, dynamicLookupInfo));
+   Builder.setAssociatedDecl(AFD);
+ 
++  // The type of a reference has every parameter, also one that a call can leave
++  // out.
++  if (funcTy && funcTy->isUnsafe() &&
++      AFD->getExplicitSafety() == ExplicitSafety::Unspecified)
++    Builder.setIsUnsafe();
++
+   // Base name
+   addLeadingDot(Builder);
+   addValueBaseName(Builder, AFD->getBaseName());
