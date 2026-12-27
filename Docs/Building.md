@@ -262,9 +262,9 @@ builder check, and the same configuration registers one check for each file with
 
 - `WeakMembers` reads `weak` and `unowned` members whose name has two declarations with different
   types. A compiler without `ReferenceStorageComparison.patch` ends at the first such member.
-- `MissingMembers` reads members that do not exist, before `?.` and before a call with an unwrapped
-  argument. A compiler without `MissingMemberErrors.patch` reports that it failed to produce a
-  diagnostic.
+- `MissingMembers` reads members that do not exist, before `?.`, before a call with an unwrapped
+  argument, and in the initial value of a property with a wrapper. A compiler without
+  `MissingMemberErrors.patch` reports that it failed to produce a diagnostic.
 
 ```sh
 mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" -DTOOLCHAIN_TEST_FIXTURE=MissingMembers \

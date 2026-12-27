@@ -1,19 +1,53 @@
 Swift 6.4 replaced the error for a missing member by "failed to produce diagnostic for expression" in
-three cases. In the first one, the member stands before `?.` and the context gives the chain no type,
-as in `let count = book.missing?.count`. In the other two, the argument of a missing function is an
+four cases. In the first one, the member stands before `?.` and the context gives the chain no type,
+as in `let count = book.missing?.count`. In the next two, the argument of a missing function is an
 implicitly unwrapped optional or unwraps a value that has several declarations, such as `url` of
-`URLComponents`. The type checker knew the error but formed no solution, because a type around the
-missing member stayed open or did not match an unknown type. The changed code handles only unknown
-types, which no valid expression has, so the patch does not change which programs compile.
+`URLComponents`. In the last one, the member is the initial value of a property with a wrapper, as in
+`@Published var store = Store.missing`. The type checker knew the error but formed no solution,
+because a type around the missing member stayed open or did not match an unknown type. The changed
+code handles only unknown types, which no valid expression has, so the patch does not change which
+programs compile.
 
-Origin: The change for implicitly unwrapped optionals is Swift's commit a6ca117331d4. The two changes
-in simplifyOptionalObjectConstraint were written for this repository. Swift repaired the first case
-in commit fd551fbfaaa8 with a rule that the type checker also uses for valid expressions. Swift's main
-branch still lost the error of the last case on 27 December 2026.
+Origin: The change for implicitly unwrapped optionals is Swift's commit a6ca117331d4. The other
+changes were written for this repository. Swift repaired the first case in commit fd551fbfaaa8 with
+a rule that the type checker also uses for valid expressions. Swift's main branch still lost the
+error of the third case on 27 December 2026. Swift's issue 94396 describes the last case.
 
 --- a/lib/Sema/CSSimplify.cpp
 +++ b/lib/Sema/CSSimplify.cpp
-@@ -6798,6 +6798,9 @@
+@@ -5641,7 +5641,17 @@
+ 
+     if (getAsPattern<ExprPattern>(anchor)) {
+       if (lhs->isPlaceholder() || rhs->isPlaceholder())
++        return true;
++    }
++
++    // The type of a property wrapper is equal to the type of its initial value.
++    // If the value has an error, its type is a hole.
++    if (isExpr<TypeExpr>(anchor)) {
++      if (lhs->isPlaceholder() || rhs->isPlaceholder()) {
++        recordTypeVariablesAsHoles(lhs);
++        recordTypeVariablesAsHoles(rhs);
+         return true;
++      }
+     }
+ 
+     // This could be:
+@@ -6229,6 +6239,13 @@
+   }
+ 
+   case ConstraintLocator::WrappedValue: {
++    // The value of an outer property wrapper is a hole, so the inner one is too.
++    if (lhs->isPlaceholder() || rhs->isPlaceholder()) {
++      recordTypeVariablesAsHoles(lhs);
++      recordTypeVariablesAsHoles(rhs);
++      return true;
++    }
++
+     conversionsOrFixes.push_back(AllowWrappedValueMismatch::create(
+             *this, lhs, rhs, getConstraintLocator(locator)));
+     break;
+@@ -6798,6 +6815,9 @@
    }
  
    case ConstraintLocator::ImplicitlyUnwrappedDisjunctionChoice: {
@@ -23,7 +57,7 @@ branch still lost the error of the last case on 27 December 2026.
      // If this is an attempt to use readonly IUO as a destination
      // of an assignment e.g.
      //
-@@ -10102,8 +10105,16 @@
+@@ -10102,8 +10122,16 @@
    }
  
    if (optTy->isPlaceholder()) {
@@ -42,15 +76,15 @@ branch still lost the error of the last case on 27 December 2026.
      return SolutionKind::Solved;
    }
  
-@@ -10146,6 +10157,11 @@
+@@ -10145,6 +10173,11 @@
+     // "fixed" object type and continue.
      objectTy = optTy;
    }
- 
++
 +  // The object type can already be a hole, for example if the value is an
 +  // argument of a missing function.
 +  if (shouldAttemptFixes() && simplifyType(second)->isPlaceholder())
 +    return SolutionKind::Solved;
-+
+ 
    // The object type is an lvalue if the optional was.
    if (optLValueTy->is<LValueType>())
-     objectTy = LValueType::get(objectTy);

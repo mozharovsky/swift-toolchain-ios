@@ -173,7 +173,7 @@ the safety of a declaration and their filter names have no such colon.
 
 `MissingMemberErrors.patch` applies to the same Swift revision and changes `CSSimplify.cpp`. After an
 expression fails to type-check, the solver runs again and gives a missing member an unknown type,
-which Swift calls a hole. In Swift 6.4, three uses of such a member leave the solver without a
+which Swift calls a hole. In Swift 6.4, four uses of such a member leave the solver without a
 solution, and the compiler reports "failed to produce diagnostic for expression" instead of the
 missing member.
 
@@ -186,6 +186,10 @@ missing member.
 - For an argument with `!` whose value has several declarations, the solver accepts the hole too.
   Swift's pull request 95856 proposes this change.
 
+- For the initial value of a property with a wrapper, as in `@Published var store = Store.missing`,
+  the solver accepts that the wrapper's type is equal to the hole. If the value is an unknown name,
+  the unpatched compiler reports the name and adds the useless error. Swift's issue 94396 describes
+  this case.
 Swift 6.3 reported these errors. Remove the patch when the pinned revision reports them again.
 
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit

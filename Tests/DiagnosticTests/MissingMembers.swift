@@ -60,3 +60,104 @@ func implicitArguments(book: Book, link: Link) {
 }
 
 // swiftlint:enable force_unwrapping
+
+/// A wrapper without conditions, like `Published` of Combine.
+@propertyWrapper struct Kept<Value> {
+    /// The value that the initializer takes.
+    var wrappedValue: Value
+
+    /// Keeps the initial value of a property.
+    init(wrappedValue: Value) {
+        self.wrappedValue = wrappedValue
+    }
+}
+
+/// The condition of the wrappers that keep an object.
+protocol Model: AnyObject {}
+
+/// A wrapper that evaluates the initial value later, like `StateObject` of SwiftUI.
+@propertyWrapper struct Owned<Object: Model> {
+    /// The object of the first evaluation.
+    let wrappedValue: Object
+
+    /// Creates the object of a property.
+    init(wrappedValue: @autoclosure @escaping () -> Object) {
+        self.wrappedValue = wrappedValue()
+    }
+}
+
+/// A wrapper that takes the object itself, like `ObservedObject` of SwiftUI.
+@propertyWrapper struct Observed<Object: Model> {
+    /// The object that the initializer takes.
+    let wrappedValue: Object
+
+    /// Keeps the object of a property.
+    init(wrappedValue: Object) {
+        self.wrappedValue = wrappedValue
+    }
+}
+
+/// A wrapper with a second initializer, like `GestureState` and `ScaledMetric` of SwiftUI.
+@propertyWrapper struct Scaled<Value: BinaryFloatingPoint> {
+    /// The value that the initializers take.
+    let wrappedValue: Value
+
+    /// Keeps the initial value of a property.
+    init(wrappedValue: Value) {
+        self.wrappedValue = wrappedValue
+    }
+
+    /// Multiplies the initial value of a property.
+    init(wrappedValue: Value, by factor: Value) {
+        self.wrappedValue = wrappedValue * factor
+    }
+}
+
+/// The object whose shared value the properties get wrong.
+final class Store: Model {}
+
+/// Gives wrapped properties an initial value that does not exist. The compiler compares the type of
+/// each wrapper with the type of the value and must still name what is missing.
+struct Screen {
+    /// A missing member of a type.
+    @Kept var count = Book.missing // error: type 'Book' has no member 'missing'
+
+    /// A call of a missing function.
+    @Kept var pages = Book.missing() // error: type 'Book' has no member 'missing'
+
+    /// A missing member in a property with a type.
+    @Kept var number: Int = Book.missing // error: type 'Book' has no member 'missing'
+
+    /// A missing member before another member.
+    @Kept var name = Book().missing.first // error: value of type 'Book' has no member 'missing'
+
+    /// An unknown name. Swift 6.4 reports it and adds a useless error.
+    @Kept var title = absent // error: cannot find 'absent' in scope
+
+    /// A missing member under two wrappers.
+    @Kept @Kept var index = Book.missing // error: type 'Book' has no member 'missing'
+
+    /// An unknown name under two wrappers.
+    @Kept @Kept var state = absent // error: cannot find 'absent' in scope
+
+    /// A missing member as an object that the wrapper creates later.
+    @Owned var store = Store.missing // error: type 'Store' has no member 'missing'
+
+    /// An unknown type as an object that the wrapper creates later.
+    @Owned var cache = Absent() // error: cannot find 'Absent' in scope
+
+    /// A missing member as an object.
+    @Observed var model = Store.missing // error: type 'Store' has no member 'missing'
+
+    /// An unknown type as an object.
+    @Observed var other = Absent() // error: cannot find 'Absent' in scope
+
+    /// A missing member under a wrapper with two initializers.
+    @Scaled var width = Book.missing // error: type 'Book' has no member 'missing'
+
+    /// An unknown name under a wrapper with two initializers.
+    @Scaled var height = absent // error: cannot find 'absent' in scope
+
+    /// A missing member under a wrapper with an argument, which Swift 6.4 names too.
+    @Scaled(by: 2) var depth = Book.missing // error: type 'Book' has no member 'missing'
+}
