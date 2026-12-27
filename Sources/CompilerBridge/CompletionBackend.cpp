@@ -163,6 +163,8 @@ const char *completionKindName(CompletionKind kind) {
   case CompletionKind::NominalMemberBeginning:
     return "nominalMemberBeginning";
   case CompletionKind::AttributeBegin:
+  case CompletionKind::TypeAttrBeginning:
+  case CompletionKind::TypeAttrInheritanceBeginning:
     return "attribute";
   case CompletionKind::None:
     return "none";
@@ -352,7 +354,7 @@ template <typename Printer> std::string printed(const CodeCompletionResult &resu
 
 /// The options shared by every request, matching an editor's completion list.
 void configureContext(swift::ide::CodeCompletionContext &context) {
-  context.setAnnotateResult(false);
+  context.setAnnotateResult(true);
   context.setIncludeObjectLiterals(false);
   context.setAddInitsToTopLevel(true);
   context.setAddCallWithNoDefaultArgs(true);
@@ -435,6 +437,9 @@ void writeResults(llvm::json::OStream &json, std::vector<CodeCompletionResult *>
         json.attribute("module", llvm::StringRef(result.getModuleName()));
         json.attribute("brief", llvm::StringRef(result.getBriefDocComment()));
         json.attribute("notRecommended", result.isNotRecommended());
+        if (result.isUnsafe()) {
+          json.attribute("unsafe", true);
+        }
       });
     }
   });

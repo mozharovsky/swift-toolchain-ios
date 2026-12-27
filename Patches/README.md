@@ -155,6 +155,22 @@ again with another type. The patched compiler reports ordinary errors, such as a
 Swift has no such change. Remove the patch when the comparison in the pinned revision uses the types
 without their storage.
 
+`CompletionResults.patch` applies to the same Swift revision and changes the completion library.
+Swift's completion results do not say whether a declaration is unsafe. The patch adds this fact to
+each result and to the module cache on disk. It follows the rules of `TypeCheckUnsafe.cpp`. A
+declaration with `@unsafe` is unsafe, and one with `@safe` is not. Any other declaration is unsafe if
+its type, or the type that declares it, is unsafe. For an initializer, the type that it creates
+counts too, because an extension of a protocol can declare it. A result that leaves out the arguments
+with default values does not count the types of these parameters. The patched cache has a version
+number that Swift does not use, so neither compiler reads the entries of the other.
+
+The patch also removes a colon from the filter name of a parameter without any name. The bridge asks
+Swift for the names of parameters without a label, and Swift marks them as annotations. The filter
+name does not depend on annotations except for this colon.
+
+Swift has no such change. Remove the patch when the completion results of the pinned revision carry
+the safety of a declaration and their filter names have no such colon.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

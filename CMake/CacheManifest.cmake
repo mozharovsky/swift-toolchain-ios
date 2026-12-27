@@ -12,6 +12,7 @@ function(toolchain_native_identity output)
     Patches/ObjectiveCAsyncThunks.patch Patches/ResultBuilderClosureErrors.patch
     Patches/IndirectGuaranteedArguments.patch Patches/ObjectiveCGenericCasts.patch
     Patches/ReferenceStorageComparison.patch
+    Patches/CompletionResults.patch
     CMake/Profiles/RestrictedNative.cmake
     Sources/NativeProfile/BundledPluginPolicy.cpp Sources/NativeProfile/BundledPluginPolicy.h
     Sources/NativeProfile/SwiftToolchainPluginPolicy.h Sources/NativeProfile/module.modulemap

@@ -271,6 +271,25 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/WeakMembers.cmake
 ```
 
+## Completion row check
+
+This check completes in `Tests/CompletionTests/Rows.swift` with the packaged simulator compiler. It
+compares the rows of the type `Shelf` with `Tests/CompletionTests/Rows.txt`. Each line holds the
+name, the description, and the inserted text of a row, and `unsafe` if the row carries that key. The
+check then completes a function and an initializer of the standard library in two processes, and the
+second one reads the rows from the module cache on disk. At last, it compares the kinds of two
+positions after an at sign and of the start of a computed property. The check uses the inputs of the
+result builder check, and the same configuration registers it with CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/completion-row-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/CompletionRows.cmake
+```
+
 ## Indirect argument check
 
 This check compiles `Tests/CodegenTests/IndirectArguments.swift` with the packaged simulator compiler

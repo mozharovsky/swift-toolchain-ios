@@ -226,6 +226,10 @@ The manifest records `referenceStorageComparisonPatchSHA256` for the type checke
 `ReferenceStorageComparison.patch`. Manifests from earlier releases omit it. Their compilers end the
 process if they compare two `weak` or `unowned` members with the same name and different types.
 
+The manifest records `completionResultsPatchSHA256` for the change in `CompletionResults.patch`.
+Manifests from earlier releases omit it. Their completion rows never carry `unsafe`, and the
+description of a parameter without a label shows only its type.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts
