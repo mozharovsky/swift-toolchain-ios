@@ -191,7 +191,7 @@ Every completion result carries an owned JSON document with `"schema": 1` and a 
 A successful document also carries these fields.
 
 - `completionKind` names the syntactic position, such as `dotExpr`, `stmtOrExpr`, `callArg`, or
-  `type`.
+  `type`. A position after an at sign is an `attribute`, both before a declaration and before a type.
 - `reusedContext` reports whether the cached type-checked context served the request.
 - `filterText`, `replacementOffset`, and `replacementLength` describe the identifier prefix that an
   inserted item replaces, in UTF-8 bytes.
@@ -206,6 +206,16 @@ Each item carries `name`, `description`, `kind`, `type`, `sourceText`, `typeRela
 `<#T##label: Int##Int#>`. Ranking follows SourceKit's result groups, fuzzy matching, and semantic
 context without popularity data. An unfiltered list leaves out results that are not recommended or
 have an invalid type. A filtered list ranks them last unless they match exactly.
+
+`description` writes parameters as their declaration does, as in `font(_ font: Font?)`. `name` holds
+only the labels and the colons, as in `font(:)`. A C function whose parameters have no names, such
+as `abs(_: Int32)`, has the name `abs()`.
+
+An item carries `"unsafe": true` if strict memory safety reports a use of its declaration with the
+item's arguments. No other item has this key. For example, `unsafeBitCast(_:to:)` and
+`UnsafeRawPointer(bitPattern:)` have it, and a declaration with `@safe` does not. The key covers
+neither the program's own values nor a conformance with `@unsafe`, so a use of an item without the
+key can still be unsafe.
 
 A filtered list puts exact matches first. An exact match compares the filter with the base name.
 For example, `print` matches `print(_:separator:terminator:)` exactly. Recommended exact matches

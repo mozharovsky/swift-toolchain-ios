@@ -100,6 +100,18 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// and the types differ, for example if a subclass declares an inherited `weak` property again.
     /// Consumers that run the compiler in their own process can require it.
     package let referenceStorageComparisonPatchSHA256: String?
+    /// The identity of the change to Swift's completion results, absent from releases before the
+    /// patch.
+    ///
+    /// Compilers without this patch never mark a completion row as unsafe. Editors that list only
+    /// the names that strict memory safety allows can require it.
+    package let completionResultsPatchSHA256: String?
+    /// The identity of the fix for errors about missing members, absent from releases before the
+    /// patch.
+    ///
+    /// Compilers without this patch report "failed to produce diagnostic for expression" for some
+    /// of these errors. Consumers that show the compiler's errors to a user can require it.
+    package let missingMemberErrorsPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -253,6 +265,12 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let referenceStorageComparisonPatchSHA256 {
             try CompilerArtifact.validateChecksum(referenceStorageComparisonPatchSHA256)
+        }
+        if let completionResultsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(completionResultsPatchSHA256)
+        }
+        if let missingMemberErrorsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(missingMemberErrorsPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)

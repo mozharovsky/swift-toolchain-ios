@@ -1,0 +1,251 @@
+Completion results do not say whether a declaration is unsafe, so an editor lists names that strict
+memory safety rejects. With this patch, a result carries this fact, also in the module cache on
+disk. The version of the cache is one that Swift does not use. A second change removes the colon that
+the filter name of an unnamed parameter gets if results have annotations.
+
+Origin: written for this repository. Swift has no such change.
+
+--- a/include/swift/IDE/CodeCompletionResult.h
++++ b/include/swift/IDE/CodeCompletionResult.h
+@@ -376,6 +376,8 @@
+   /// Whether the result has been annotated as having an async alternative that
+   /// should be preferred in async contexts.
+   bool HasAsyncAlternative : 1;
++  /// Whether strict memory safety reports a use of the declaration.
++  bool IsUnsafe : 1;
+   CodeCompletionString *CompletionString;
+   NullTerminatedStringRef ModuleName;
+   NullTerminatedStringRef BriefDocComment;
+@@ -423,7 +425,7 @@
+       NullTerminatedStringRef NameForDiagnostics)
+       : Kind(Kind), KnownOperatorKind(KnownOperatorKind),
+         MacroRoles(MacroRoles), IsSystem(IsSystem),
+-        HasAsyncAlternative(HasAsyncAlternative),
++        HasAsyncAlternative(HasAsyncAlternative), IsUnsafe(false),
+         CompletionString(CompletionString), ModuleName(ModuleName),
+         BriefDocComment(BriefDocComment), AssociatedUSRs(AssociatedUSRs),
+         SwiftUSR(SwiftUSR), ResultType(ResultType),
+@@ -533,6 +535,9 @@
+ 
+   bool hasAsyncAlternative() const { return HasAsyncAlternative; };
+ 
++  bool isUnsafe() const { return IsUnsafe; }
++  void setIsUnsafe(bool Value) { IsUnsafe = Value; }
++
+   CodeCompletionString *getCompletionString() const { return CompletionString; }
+ 
+   NullTerminatedStringRef getModuleName() const { return ModuleName; }
+@@ -692,6 +697,8 @@
+ 
+   bool isSystem() const { return getContextFreeResult().isSystem(); }
+ 
++  bool isUnsafe() const { return getContextFreeResult().isUnsafe(); }
++
+   CodeCompletionResultTypeRelation getExpectedTypeRelation() const {
+     return TypeDistance;
+   }
+--- a/lib/IDE/CodeCompletionCache.cpp
++++ b/lib/IDE/CodeCompletionCache.cpp
+@@ -105,7 +105,7 @@
+ /// This should be incremented any time we commit a change to the format of the
+ /// cached results. This isn't expected to change very often.
+ static constexpr uint32_t onDiskCompletionCacheVersion =
+-    12; // Removed 'IsAsync'.
++    1012; // Added 'IsUnsafe' to version 12.
+ 
+ /// Deserializes CodeCompletionResults from \p in and stores them in \p V.
+ /// \see writeCacheModule.
+@@ -238,6 +238,7 @@
+         static_cast<CodeCompletionDiagnosticSeverity>(*cursor++);
+     auto isSystem = static_cast<bool>(*cursor++);
+     auto hasAsyncAlternative = static_cast<bool>(*cursor++);
++    auto isUnsafe = static_cast<bool>(*cursor++);
+     auto chunkIndex = read32le(cursor);
+     auto moduleIndex = read32le(cursor);
+     auto briefDocIndex = read32le(cursor);
+@@ -274,6 +275,7 @@
+             llvm::ArrayRef(assocUSRs).copy(*V.Allocator), swiftUSR,
+             CodeCompletionResultType(resultTypes), notRecommended, diagSeverity,
+             diagMessage, filterName, nameForDiagnostics);
++    result->setIsUnsafe(isUnsafe);
+ 
+     V.Results.push_back(result);
+   }
+@@ -430,6 +432,7 @@
+       LE.write(static_cast<uint8_t>(R->getDiagnosticSeverity()));
+       LE.write(static_cast<uint8_t>(R->isSystem()));
+       LE.write(static_cast<uint8_t>(R->hasAsyncAlternative()));
++      LE.write(static_cast<uint8_t>(R->isUnsafe()));
+       LE.write(
+           static_cast<uint32_t>(addCompletionString(R->getCompletionString())));
+       LE.write(addString(R->getModuleName()));         // index into strings
+--- a/lib/IDE/CodeCompletionResult.cpp
++++ b/lib/IDE/CodeCompletionResult.cpp
+@@ -15,6 +15,8 @@
+ #include "swift/AST/ASTDemangler.h"
+ #include "swift/AST/Decl.h"
+ #include "swift/AST/Module.h"
++#include "swift/AST/ParameterList.h"
++#include "swift/AST/Types.h"
+ #include "swift/Basic/Assertions.h"
+ #include "swift/IDE/CodeCompletionResultPrinter.h"
+ #include "swift/IDE/CodeCompletionResultSink.h"
+@@ -213,7 +215,65 @@
+     return NullTerminatedStringRef(NameOS.str(), Sink.getAllocator());
+   } else {
+     return "";
++  }
++}
++
++/// Whether strict memory safety reports a use of \p D as \p Str writes it.
++///
++/// This follows the checks in TypeCheckUnsafe.cpp and TypeCheckEffects.cpp.
++static bool isUnsafeToUse(const Decl *D, const CodeCompletionString *Str) {
++  auto *VD = dyn_cast<ValueDecl>(D);
++  if (!VD || isa<ModuleDecl>(VD))
++    return false;
++
++  switch (VD->getExplicitSafety()) {
++  case ExplicitSafety::Safe:
++    return false;
++  case ExplicitSafety::Unsafe:
++    return true;
++  case ExplicitSafety::Unspecified:
++    break;
++  }
++
++  if (auto *TD = dyn_cast<TypeDecl>(VD))
++    return TD->getDeclaredInterfaceType()->isUnsafe();
++
++  if (auto *Attr = VD->getAttrs().getAttribute<ReferenceOwnershipAttr>())
++    if (Attr->get() == ReferenceOwnership::Unmanaged)
++      return true;
++
++  auto *DC = VD->getDeclContext();
++  if (DC->isTypeContext() && DC->getSelfInterfaceType()->isUnsafe())
++    return true;
++
++  Type Ty = VD->getInterfaceType();
++  auto *FnTy = Ty->getAs<AnyFunctionType>();
++  if (FnTy && VD->hasCurriedSelf()) {
++    Ty = FnTy->getResult();
++    FnTy = Ty->getAs<AnyFunctionType>();
+   }
++
++  // A use of a member counts every type of its signature. A call of another
++  // function doesn't count an argument that it leaves out if the default value
++  // is nil.
++  auto *FD = dyn_cast<FuncDecl>(VD);
++  if (!FD || DC->isTypeContext() || !FnTy ||
++      FnTy->getNumParams() != FD->getParameters()->size())
++    return Ty->isUnsafe();
++
++  bool ShowsDefaults =
++      llvm::any_of(Str->getChunks(), [](const CodeCompletionString::Chunk &C) {
++        return C.is(
++            CodeCompletionString::Chunk::ChunkKind::CallArgumentDefaultBegin);
++      });
++  for (unsigned I : indices(*FD->getParameters())) {
++    auto Default = FD->getParameters()->get(I)->getDefaultArgumentKind();
++    if (Default == DefaultArgumentKind::NilLiteral && !ShowsDefaults)
++      continue;
++    if (FnTy->getParams()[I].getPlainType()->isUnsafe())
++      return true;
++  }
++  return FnTy->getResult()->isUnsafe();
+ }
+ 
+ ContextFreeCodeCompletionResult *
+@@ -230,7 +290,7 @@
+   if (Sink.shouldProduceContextFreeResults()) {
+     ResultType = ResultType.usrBasedType(Sink.getUSRTypeArena());
+   }
+-  return new (Sink.getAllocator()) ContextFreeCodeCompletionResult(
++  auto *Result = new (Sink.getAllocator()) ContextFreeCodeCompletionResult(
+       CodeCompletionResultKind::Declaration,
+       static_cast<uint8_t>(getCodeCompletionDeclKind(AssociatedDecl)),
+       CodeCompletionOperatorKind::None, getCompletionMacroRoles(AssociatedDecl),
+@@ -239,6 +299,8 @@
+       NotRecommended, DiagnosticSeverity, DiagnosticMessage,
+       getCodeCompletionResultFilterName(CompletionString, Sink.getAllocator()),
+       /*NameForDiagnostics=*/getDeclNameForDiagnostics(AssociatedDecl, Sink));
++  Result->setIsUnsafe(isUnsafeToUse(AssociatedDecl, CompletionString));
++  return Result;
+ }
+ 
+ CodeCompletionOperatorKind
+--- a/lib/IDE/CodeCompletionResultBuilder.cpp
++++ b/lib/IDE/CodeCompletionResultBuilder.cpp
+@@ -202,6 +202,8 @@
+         copySwiftUSR(Allocator, AssociatedDecl), ResultType,
+         ContextFreeNotRecReason, ContextFreeDiagnosticSeverity,
+         ContextFreeDiagnosticMessage);
++    if (IsUnsafe)
++      ContextFreeResult->setIsUnsafe(true);
+     break;
+   }
+ 
+--- a/lib/IDE/CodeCompletionResultBuilder.h
++++ b/lib/IDE/CodeCompletionResultBuilder.h
+@@ -37,6 +37,7 @@
+   unsigned NumBytesToErase = 0;
+   const Decl *AssociatedDecl = nullptr;
+   bool HasAsyncAlternative = false;
++  bool IsUnsafe = false;
+   std::optional<CodeCompletionLiteralKind> LiteralKind;
+   CodeCompletionKeywordKind KeywordKind = CodeCompletionKeywordKind::None;
+   llvm::PointerUnion<const ModuleDecl *, const clang::Module *>
+@@ -92,6 +93,10 @@
+     this->HasAsyncAlternative = HasAsyncAlternative;
+   }
+ 
++  /// Indicate that strict memory safety reports a use of this completion item
++  /// although its declaration alone does not show it.
++  void setIsUnsafe() { IsUnsafe = true; }
++
+   void setLiteralKind(CodeCompletionLiteralKind kind) { LiteralKind = kind; }
+   void setKeywordKind(CodeCompletionKeywordKind kind) { KeywordKind = kind; }
+   void setContextFreeNotRecommended(ContextFreeNotRecommendedReason Reason) {
+--- a/lib/IDE/CodeCompletionResultPrinter.cpp
++++ b/lib/IDE/CodeCompletionResultPrinter.cpp
+@@ -517,7 +517,10 @@
+       case ChunkKind::CallArgumentColon:
+       case ChunkKind::ParameterDeclColon:
+         // Since we don't add the type, also don't add the space after ':'.
+-        OS << ":";
++        // The colon of a parameter without a name is only an annotation, and
++        // the filter name doesn't depend on annotations.
++        if (shouldPrint)
++          OS << ":";
+         ++i;
+         continue;
+       case ChunkKind::Text:
+--- a/lib/IDE/CompletionLookup.cpp
++++ b/lib/IDE/CompletionLookup.cpp
+@@ -1310,6 +1310,13 @@
+                           getSemanticContext(CD, Reason, dynamicLookupInfo));
+     Builder.setAssociatedDecl(CD);
+ 
++    // An extension of a protocol can declare the initializer. Then only the
++    // base type shows that the result is unsafe, as for `UnsafeRawPointer`.
++    Type Base = BaseType.value_or(ExprType);
++    if (Base && Base->getMetatypeInstanceType()->isUnsafe() &&
++        CD->getExplicitSafety() == ExplicitSafety::Unspecified)
++      Builder.setIsUnsafe();
++
+     if (IsSuperRefExpr && CurrentMethod &&
+         CurrentMethod->getOverriddenDecl() == CD)
+       Builder.addFlair(CodeCompletionFlairBit::SuperChain);
+@@ -1829,6 +1836,12 @@
+                         getSemanticContext(AFD, Reason, dynamicLookupInfo));
+   Builder.setAssociatedDecl(AFD);
+ 
++  // The type of a reference has every parameter, also one that a call can leave
++  // out.
++  if (funcTy && funcTy->isUnsafe() &&
++      AFD->getExplicitSafety() == ExplicitSafety::Unspecified)
++    Builder.setIsUnsafe();
++
+   // Base name
+   addLeadingDot(Builder);
+   addValueBaseName(Builder, AFD->getBaseName());

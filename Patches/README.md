@@ -152,8 +152,46 @@ both members are `weak` or `unowned` and their types differ. Two programs show t
 `delegate` of an `AnyObject`, and the other has a subclass that declares an inherited `weak` property
 again with another type. The patched compiler reports ordinary errors, such as an ambiguous use.
 
-Swift has no such change. Remove the patch when the comparison in the pinned revision uses the types
-without their storage.
+Swift's pull request 95854 proposes this change. Remove the patch when the comparison in the pinned
+revision uses the types without their storage.
+
+`CompletionResults.patch` applies to the same Swift revision and changes the completion library.
+Swift's completion results do not say whether a declaration is unsafe. The patch adds this fact to
+each result and to the module cache on disk. It follows the rules of `TypeCheckUnsafe.cpp`. A
+declaration with `@unsafe` is unsafe, and one with `@safe` is not. Any other declaration is unsafe if
+its type, or the type that declares it, is unsafe. For an initializer, the type that it creates
+counts too, because an extension of a protocol can declare it. A call of a function outside a type
+can leave out an argument whose default value is `nil`. Swift does not report the type of this
+argument, and the result does not count it either. The patched cache has a version number that Swift
+does not use, so neither compiler reads the entries of the other.
+
+The patch also removes a colon from the filter name of a parameter without any name. The bridge asks
+Swift for the names of parameters without a label, and Swift marks them as annotations. The filter
+name does not depend on annotations except for this colon.
+
+Swift has no such change. Remove the patch when the completion results of the pinned revision carry
+the safety of a declaration and their filter names have no such colon.
+
+`MissingMemberErrors.patch` applies to the same Swift revision and changes `CSSimplify.cpp`. After an
+expression fails to type-check, the solver runs again and gives a missing member an unknown type,
+which Swift calls a hole. In Swift 6.4, four uses of such a member leave the solver without a
+solution, and the compiler reports "failed to produce diagnostic for expression" instead of the
+missing member.
+
+- For a member before `?.`, as in `book.missing?.count`, the patch turns the type inside the optional
+  value into a hole at once. Swift's pull request 95672 repairs this case with another rule for
+  optional values. The solver follows that rule for valid expressions too and takes more steps for
+  some of them, so the patch does not use it.
+- For an implicitly unwrapped argument of a missing function, the solver accepts the hole. This is
+  Swift's pull request 94462.
+- For an argument with `!` whose value has several declarations, the solver accepts the hole too.
+  Swift's pull request 95856 proposes this change.
+- For the initial value of a property with a wrapper, as in `@Published var store = Store.missing`,
+  the solver accepts that the wrapper's type is equal to the hole. If the value is an unknown name or
+  a constant whose declaration has an error, the unpatched compiler reports that error and adds the
+  useless one. Swift's issue 94396 describes this case.
+
+Swift 6.3 reported these errors. Remove the patch when the pinned revision reports them again.
 
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
