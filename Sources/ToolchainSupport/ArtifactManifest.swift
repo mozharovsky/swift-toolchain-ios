@@ -103,13 +103,14 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// The identity of the change to Swift's completion results, absent from releases before the
     /// patch.
     ///
-    /// Compilers without this patch never mark a completion row as unsafe.
+    /// Compilers without this patch never mark a completion row as unsafe. Editors that list only
+    /// the names that strict memory safety allows can require it.
     package let completionResultsPatchSHA256: String?
     /// The identity of the fix for errors about missing members, absent from releases before the
     /// patch.
     ///
     /// Compilers without this patch report "failed to produce diagnostic for expression" for some
-    /// of these errors.
+    /// of these errors. Consumers that show the compiler's errors to a user can require it.
     package let missingMemberErrorsPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
