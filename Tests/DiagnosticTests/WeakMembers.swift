@@ -1,56 +1,59 @@
-/// A class whose members refer to the first type of each pair.
+/// The first of two classes whose members have the same names and different types. A use through
+/// `AnyObject` finds the members of both classes, and the compiler has to compare them.
 class First {
-    /// A member whose type is a protocol in both classes.
+    /// The weak member of the check. Neither protocol inherits from the other, and a use of the
+    /// member without a type is ambiguous.
     @objc weak var delegate: Reader?
 
-    /// A member without a check of the lifetime.
+    /// The member with the storage that an `assign` property of Objective-C has in Swift.
     @objc unowned(unsafe) var parent: Reader?
 
-    /// A member that is never nil.
+    /// The `unowned` member of the check, whose type is no optional.
     @objc unowned var owner: Item
 
-    /// A member whose type is a class here and a protocol in the other class.
+    /// The member that compares a class with a protocol.
     @objc weak var target: Item?
 
-    /// A member whose type in the other class is a subclass.
+    /// The member that compares a class with its subclass. The compiler prefers the subclass, and a
+    /// use without a type has no error.
     @objc weak var item: Item?
 
-    /// A member of the class itself.
+    /// The static member of the check. A use through `AnyClass` finds it in both classes.
     @objc nonisolated(unsafe) weak static var shared: Reader?
 
-    /// Creates an object with an owner.
+    /// Gives the `unowned` member the value that Swift requires. No test creates the object.
     init(owner: Item) {
         self.owner = owner
     }
 }
 
-/// A class whose members have the same names and the second type of each pair.
+/// The second of the two classes. Each member has the storage of the member in `First`.
 class Second {
-    /// A member whose type is a protocol in both classes.
+    /// The member that `read` finds beside `First.delegate`.
     @objc weak var delegate: Writer?
 
-    /// A member without a check of the lifetime.
+    /// The member that `read` finds beside `First.parent`.
     @objc unowned(unsafe) var parent: Writer?
 
-    /// A member that is never nil.
+    /// The member that `read` finds beside `First.owner`.
     @objc unowned var owner: Shelf
 
-    /// A member whose type is a protocol here and a class in the other class.
+    /// The member that `read` finds beside `First.target`.
     @objc weak var target: Writer?
 
-    /// A member whose type in the other class is a superclass.
+    /// The member that `readKnownTypes` expects instead of `First.item`.
     @objc weak var item: Book?
 
-    /// A member of the class itself.
+    /// The member that `read` finds beside `First.shared`.
     @objc nonisolated(unsafe) weak static var shared: Writer?
 
-    /// Creates an object with an owner.
+    /// Gives the `unowned` member the value that Swift requires. No test creates the object.
     init(owner: Shelf) {
         self.owner = owner
     }
 }
 
-/// Reads members of an object whose class the compiler does not know.
+/// Uses each pair of members without a type. The check requires an ordinary error in every line.
 func read(_ value: AnyObject, _ optional: AnyObject?, _ type: AnyClass) {
     _ = value.delegate // error: ambiguous use of 'delegate'
     _ = value.source // error: ambiguous use of 'source'
@@ -61,7 +64,7 @@ func read(_ value: AnyObject, _ optional: AnyObject?, _ type: AnyClass) {
     _ = optional?.delegate // error: ambiguous use of 'delegate'
 }
 
-/// Reads members with a type that only one of the classes fits.
+/// Uses members where one of the pair is the better choice. The check allows no error here.
 func readKnownTypes(_ value: AnyObject) -> Reader? {
     let book: Book?? = value.item
     _ = book
@@ -69,20 +72,21 @@ func readKnownTypes(_ value: AnyObject) -> Reader? {
     return value.delegate as Reader?? ?? nil
 }
 
-/// A class that other classes can inherit from.
+/// The superclass of the case without Objective-C.
 class Player {
-    /// The delegate of the player.
+    /// The member that `VideoPlayer` declares again with a type that does not fit.
     weak var observer: Item?
 }
 
-/// A class that declares the inherited member again with another type.
+/// The subclass whose own member and inherited member have the same name. Swift classes alone
+/// brought the compiler to the same comparison.
 class VideoPlayer: Player {
     // swiftlint:disable line_length
-    /// The delegate of the video player.
+    /// The declaration with the error that a person has to correct.
     weak var observer: Shelf? // error: property 'observer' with type 'Shelf?' cannot override a property with type 'Item?'
     // swiftlint:enable line_length
 
-    /// Reads the member, which needs no Objective-C.
+    /// Uses the name that the class and its superclass both declare.
     func stop() {
         _ = observer // error: ambiguous use of 'observer'
     }

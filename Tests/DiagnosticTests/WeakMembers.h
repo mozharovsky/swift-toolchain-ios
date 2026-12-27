@@ -1,31 +1,31 @@
-/// The role of a delegate protocol.
+/// The type of the members in the first class of each pair.
 @protocol Reader
 @end
 
-/// The role of another delegate protocol, without a relation to the first one.
+/// The type of the members in the second class. It does not inherit from `Reader`.
 @protocol Writer
 @end
 
-/// An object that a member refers to.
+/// The class that `WeakMembers.swift` compares with a protocol, a subclass, and another class.
 __attribute__((objc_root_class)) @interface Item
 @end
 
-/// A more specific object.
+/// The subclass of the pair in which the compiler prefers one member.
 @interface Book : Item
 @end
 
-/// An object without a relation to the other ones.
+/// The class that has no common superclass with `Item`.
 __attribute__((objc_root_class)) @interface Shelf
 @end
 
-/// A class with the members that Objective-C declares with `assign`.
+/// The first class of the pair whose members come from Objective-C.
 __attribute__((objc_root_class)) @interface OldFirst
-/// A member whose type is a protocol in both classes.
+/// The member that Swift imports as `unowned(unsafe)`, because Objective-C declares it with `assign`.
 @property(nonatomic, assign, nullable) id<Reader> source;
 @end
 
-/// A class whose member has the same name and another type.
+/// The second class of the pair whose members come from Objective-C.
 __attribute__((objc_root_class)) @interface OldSecond
-/// A member whose type is a protocol in both classes.
+/// The member that `read` finds beside the one of `OldFirst`.
 @property(nonatomic, assign, nullable) id<Writer> source;
 @end
