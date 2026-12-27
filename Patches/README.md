@@ -171,6 +171,23 @@ name does not depend on annotations except for this colon.
 Swift has no such change. Remove the patch when the completion results of the pinned revision carry
 the safety of a declaration and their filter names have no such colon.
 
+`MissingMemberErrors.patch` applies to the same Swift revision and changes `CSSimplify.cpp`. After an
+expression fails to type-check, the solver runs again and gives a missing member an unknown type,
+which Swift calls a hole. In Swift 6.4, three uses of such a member leave the solver without a
+solution, and the compiler reports "failed to produce diagnostic for expression" instead of the
+missing member.
+
+- For a member before `?.`, as in `book.missing?.count`, the patch turns the type inside the optional
+  value into a hole at once. Swift's pull request 95672 repairs this case with another rule for
+  optional values. The solver follows that rule for valid expressions too and takes more steps for
+  some of them, so the patch does not use it.
+- For an implicitly unwrapped argument of a missing function, the solver accepts the hole. This is
+  Swift's pull request 94462.
+- For an argument with `!` whose value has several declarations, the solver accepts the hole too.
+  Swift has no such change.
+
+Swift 6.3 reported these errors. Remove the patch when the pinned revision reports them again.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

@@ -345,6 +345,29 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Lets `verify-artifact-manifest` read releases that predate the patch for errors about
+    /// missing members, without claiming the fix.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyMissingMemberErrorsPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "missingMemberErrorsPatchSHA256")
+        }
+        #expect(manifest.missingMemberErrorsPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Makes `verify-artifact-manifest` reject an identity of this patch that is not a complete
+    /// SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidMissingMemberErrorsPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["missingMemberErrorsPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -562,6 +585,7 @@ struct ArtifactManifestTests {
                 == original.referenceStorageComparisonPatchSHA256,
         )
         #expect(restored.completionResultsPatchSHA256 == original.completionResultsPatchSHA256)
+        #expect(restored.missingMemberErrorsPatchSHA256 == original.missingMemberErrorsPatchSHA256)
     }
 
     /// Development inputs must not select another archive or omit its transfer and integrity
@@ -857,6 +881,7 @@ struct ArtifactManifestTests {
             objectiveCGenericCastsPatchSHA256: String(repeating: "8", count: 64),
             referenceStorageComparisonPatchSHA256: String(repeating: "9", count: 64),
             completionResultsPatchSHA256: String(repeating: "0", count: 64),
+            missingMemberErrorsPatchSHA256: String(repeating: "b", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),

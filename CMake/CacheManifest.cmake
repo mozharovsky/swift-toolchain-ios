@@ -13,6 +13,7 @@ function(toolchain_native_identity output)
     Patches/IndirectGuaranteedArguments.patch Patches/ObjectiveCGenericCasts.patch
     Patches/ReferenceStorageComparison.patch
     Patches/CompletionResults.patch
+    Patches/MissingMemberErrors.patch
     CMake/Profiles/RestrictedNative.cmake
     Sources/NativeProfile/BundledPluginPolicy.cpp Sources/NativeProfile/BundledPluginPolicy.h
     Sources/NativeProfile/SwiftToolchainPluginPolicy.h Sources/NativeProfile/module.modulemap

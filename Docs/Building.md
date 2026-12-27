@@ -254,21 +254,25 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/ResultBuilderClosures.cmake
 ```
 
-## Weak member check
+## Marked error checks
 
-This check compiles `Tests/DiagnosticTests/WeakMembers.swift` with the packaged simulator compiler.
-The file reads `weak` and `unowned` members whose name has two declarations with different types. The
-compiler must report the marked errors and no other error. A compiler without
-`ReferenceStorageComparison.patch` ends at the first such member. The check uses the inputs of the
-result builder check, and the same configuration registers it with CTest.
+These checks compile a file in `Tests/DiagnosticTests` with the packaged simulator compiler. The
+compiler must report the marked errors and no other error. The checks use the inputs of the result
+builder check, and the same configuration registers one check for each file with CTest.
+
+- `WeakMembers` reads `weak` and `unowned` members whose name has two declarations with different
+  types. A compiler without `ReferenceStorageComparison.patch` ends at the first such member.
+- `MissingMembers` reads members that do not exist, before `?.` and before a call with an unwrapped
+  argument. A compiler without `MissingMemberErrors.patch` reports that it failed to produce a
+  diagnostic.
 
 ```sh
-mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
-  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/weak-member-check" \
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" -DTOOLCHAIN_TEST_FIXTURE=MissingMembers \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/marked-error-check" \
   -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
   -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
   -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
-  -P Tests/CMakeTests/WeakMembers.cmake
+  -P Tests/CMakeTests/MarkedErrors.cmake
 ```
 
 ## Completion row check

@@ -230,6 +230,10 @@ The manifest records `completionResultsPatchSHA256` for the change in `Completio
 Manifests from earlier releases omit it. Their completion rows never carry `unsafe`, and the
 description of a parameter without a label shows only its type.
 
+The manifest records `missingMemberErrorsPatchSHA256` for the type checker fix in
+`MissingMemberErrors.patch`. Manifests from earlier releases omit it. Their compilers report "failed
+to produce diagnostic for expression" for some uses of a missing member.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts

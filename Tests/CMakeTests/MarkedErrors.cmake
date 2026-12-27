@@ -1,10 +1,11 @@
-# The check runs the packaged simulator compiler in a booted iOS Simulator. The compiler builds a
-# file that reads weak and unowned members whose name has two declarations with different types. It
-# must report the error that the comment of each marked line names, and no other error. An unpatched
-# compiler ends at the first of these members.
-foreach(input TOOLCHAIN_TEST_FRAMEWORKS TOOLCHAIN_TEST_SIMULATOR TOOLCHAIN_BOOTSTRAP_ROOT)
+# The check runs the packaged simulator compiler in a booted iOS Simulator. The compiler builds the
+# file in Tests/DiagnosticTests that TOOLCHAIN_TEST_FIXTURE names. It must report the error that the
+# comment of each marked line names, and no other error. If a header has the name of the file, the
+# compiler imports it.
+foreach(input TOOLCHAIN_TEST_FIXTURE TOOLCHAIN_TEST_FRAMEWORKS TOOLCHAIN_TEST_SIMULATOR
+    TOOLCHAIN_BOOTSTRAP_ROOT)
   if(NOT DEFINED ${input} OR "${${input}}" STREQUAL "")
-    message(FATAL_ERROR "Set ${input} to run the weak member check.")
+    message(FATAL_ERROR "Set ${input} to run a check of marked errors.")
   endif()
 endforeach()
 if(NOT EXISTS "${TOOLCHAIN_TEST_FRAMEWORKS}/SwiftCompilerBridge.framework/SwiftCompilerBridge")
@@ -25,7 +26,11 @@ execute_process(COMMAND xcrun --sdk "${TOOLCHAIN_APPLE_SDK}" clang -target "${TO
   -F "${TOOLCHAIN_TEST_FRAMEWORKS}" -framework SwiftCompilerBridge
   "-Wl,-rpath,${TOOLCHAIN_TEST_FRAMEWORKS}" -o "${tool}" COMMAND_ERROR_IS_FATAL ANY)
 
-set(fixture "${TOOLCHAIN_SOURCE_DIR}/Tests/DiagnosticTests/WeakMembers")
+set(fixture "${TOOLCHAIN_SOURCE_DIR}/Tests/DiagnosticTests/${TOOLCHAIN_TEST_FIXTURE}")
+set(header "")
+if(EXISTS "${fixture}.h")
+  set(header -import-objc-header "${fixture}.h")
+endif()
 file(READ "${fixture}.swift" source)
 # A list in CMake drops empty elements unless each line has a character.
 string(REPLACE ";" "," source "${source}")
@@ -47,21 +52,22 @@ if(count EQUAL 0)
 endif()
 
 execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}" "${tool}"
-  -c "${fixture}.swift" -import-objc-header "${fixture}.h" -O
+  -c "${fixture}.swift" ${header} -O
   -target arm64-apple-ios26.0 -sdk "${TOOLCHAIN_TEST_ROOT}/sdk"
   -resource-dir "${TOOLCHAIN_BOOTSTRAP_ROOT}/lib/swift" -parse-as-library -swift-version 6
   -disable-objc-attr-requires-foundation-module
   -module-name Fixture -module-cache-path "${TOOLCHAIN_TEST_ROOT}/module-cache"
-  -diagnostic-style llvm -o "${TOOLCHAIN_TEST_ROOT}/WeakMembers.o"
+  -diagnostic-style llvm -o "${TOOLCHAIN_TEST_ROOT}/Fixture.o"
   RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE diagnostics)
 string(REPLACE ";" "," lines "${diagnostics}")
 string(REGEX MATCHALL "[^\n]*: error: [^\n]*" errors "${lines}")
 # An error at another place keeps its whole line and so differs from every expected one.
+list(TRANSFORM errors REPLACE " \\[#[A-Za-z]+\\] *$" "")
 list(TRANSFORM errors REPLACE
-  "^.*/WeakMembers\\.swift:([0-9]+):[0-9]+: (error: [^[]*[^[ ])( \\[#[A-Za-z]+\\])?$" "\\1: \\2")
+  "^.*/${TOOLCHAIN_TEST_FIXTURE}\\.swift:([0-9]+):[0-9]+: (error: .*[^ ]) *$" "\\1: \\2")
 list(SORT errors COMPARE NATURAL)
 if(NOT status EQUAL 1 OR NOT errors STREQUAL expected)
   message(FATAL_ERROR "The compiler ended with ${status} and reported ${errors} instead of \
 ${expected}. ${diagnostics}")
 endif()
-message(STATUS "The compiler compares weak and unowned members by the types of their values.")
+message(STATUS "The compiler reports the marked errors of ${TOOLCHAIN_TEST_FIXTURE}.")

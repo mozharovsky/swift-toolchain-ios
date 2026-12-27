@@ -1,0 +1,56 @@
+Swift 6.4 replaced the error for a missing member by "failed to produce diagnostic for expression" in
+three cases. In the first one, the member stands before `?.` and the context gives the chain no type,
+as in `let count = book.missing?.count`. In the other two, the argument of a missing function is an
+implicitly unwrapped optional or unwraps a value that has several declarations, such as `url` of
+`URLComponents`. The type checker knew the error but formed no solution, because a type around the
+missing member stayed open or did not match an unknown type. The changed code handles only unknown
+types, which no valid expression has, so the patch does not change which programs compile.
+
+Origin: The change for implicitly unwrapped optionals is Swift's commit a6ca117331d4. The two changes
+in simplifyOptionalObjectConstraint were written for this repository. Swift repaired the first case
+in commit fd551fbfaaa8 with a rule that the type checker also uses for valid expressions. Swift's main
+branch still lost the error of the last case on 27 December 2026.
+
+--- a/lib/Sema/CSSimplify.cpp
++++ b/lib/Sema/CSSimplify.cpp
+@@ -6798,6 +6798,9 @@
+   }
+ 
+   case ConstraintLocator::ImplicitlyUnwrappedDisjunctionChoice: {
++    if (lhs->isPlaceholder() || rhs->isPlaceholder())
++      return true;
++
+     // If this is an attempt to use readonly IUO as a destination
+     // of an assignment e.g.
+     //
+@@ -10102,8 +10105,16 @@
+   }
+ 
+   if (optTy->isPlaceholder()) {
+-    if (auto *typeVar = second->getAs<TypeVariableType>())
+-      recordPotentialHole(typeVar);
++    if (isForCodeCompletion()) {
++      // The context can still provide the object type.
++      recordAnyTypeVarAsPotentialHole(second);
++    } else {
++      // The object type of a hole is a hole. Bind it now. If it stayed free,
++      // the solver could first bind the type of a member, such as `count` in
++      // `base.missing?.count`, to the optional result of the chain, and the
++      // object type of that result would never become a hole.
++      recordTypeVariablesAsHoles(second);
++    }
+     return SolutionKind::Solved;
+   }
+ 
+@@ -10146,6 +10157,11 @@
+     objectTy = optTy;
+   }
+ 
++  // The object type can already be a hole, for example if the value is an
++  // argument of a missing function.
++  if (shouldAttemptFixes() && simplifyType(second)->isPlaceholder())
++    return SolutionKind::Solved;
++
+   // The object type is an lvalue if the optional was.
+   if (optLValueTy->is<LValueType>())
+     objectTy = LValueType::get(objectTy);
