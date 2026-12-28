@@ -1,6 +1,7 @@
 #include "CompilerBackend.h"
 #include "ObjectiveCChecks.h"
 #include "ObjectiveCNames.h"
+#include "References.h"
 #include "lld/Common/Driver.h"
 #include "swift/AST/DiagnosticEngine.h"
 #include "swift/Basic/InitializeSwiftModules.h"
@@ -45,6 +46,9 @@ public:
 
   /// An error of these steps stops the frontend before SILGen, as an error of the type check does.
   void performedSemanticAnalysis(swift::CompilerInstance &instance) override {
+    if (options.referencesPath) {
+      swift_toolchain::writeModuleReferences(instance, options.referencesPath);
+    }
     if (options.checksCalls) {
       swift_toolchain::checkObjectiveCCalls(instance);
     }

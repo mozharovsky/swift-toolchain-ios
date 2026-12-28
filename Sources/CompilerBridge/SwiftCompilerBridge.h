@@ -7,9 +7,10 @@
 /// Consumers compare this version before exchanging result storage with the library.
 ///
 /// Version 2 adds semantic completion, version 3 adds semantic annotation, and version 4 adds the
-/// arguments SWIFT_COMPILER_CHECK_OBJC_CALLS and SWIFT_COMPILER_OBJC_SELECTOR_PREFIX. The layouts
-/// of the earlier operations are unchanged.
-#define SWIFT_COMPILER_BRIDGE_ABI_VERSION 4u
+/// arguments SWIFT_COMPILER_CHECK_OBJC_CALLS and SWIFT_COMPILER_OBJC_SELECTOR_PREFIX. Version 5
+/// adds the argument SWIFT_COMPILER_REFERENCES_PATH. The layouts of the earlier operations are
+/// unchanged.
+#define SWIFT_COMPILER_BRIDGE_ABI_VERSION 5u
 
 /// The exit code of a completion or an annotation that swift_compiler_cancel_completion stopped.
 #define SWIFT_COMPILER_COMPLETION_CANCELLED 2
@@ -52,6 +53,17 @@
 /// swift_compiler_frontend and swift_compiler_annotate report an error in the cases that the
 /// documentation of the bridge lists. Completion ignores the argument.
 #define SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "-bridge-objc-selector-prefix="
+
+/// The start of a frontend argument that names a file for the references of the program.
+///
+/// swift_compiler_frontend writes the file after the type check, also if the program has errors. It
+/// is a JSON document with the key `files`. Each entry has the `path` of a source file and its
+/// `references`, which are equal to those of swift_compiler_annotate for the same file. A build can
+/// therefore replace an annotation that only needs the references.
+///
+/// If the type check does not run or the bridge cannot write the file, the file does not exist.
+/// Remove an older file before the call. Completion and annotation ignore the argument.
+#define SWIFT_COMPILER_REFERENCES_PATH "-bridge-references-path="
 
 #ifdef __cplusplus
 #define SWIFT_COMPILER_NOEXCEPT noexcept

@@ -25,6 +25,8 @@ struct ObjectiveCOptions {
   bool checksCalls = false;
   /// The prefix for renameObjectiveCMethods, or null if the methods keep their selectors.
   const char *selectorPrefix = nullptr;
+  /// The file for writeModuleReferences, or null if the build writes no references.
+  const char *referencesPath = nullptr;
 };
 
 /// The bridge calls the real frontend only after validating and serializing the request.

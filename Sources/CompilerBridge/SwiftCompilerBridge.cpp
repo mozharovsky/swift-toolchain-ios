@@ -114,6 +114,9 @@ struct FrontendArguments {
                               std::strlen(SWIFT_COMPILER_OBJC_SELECTOR_PREFIX)) == 0) {
         options.selectorPrefix =
             arguments[index] + std::strlen(SWIFT_COMPILER_OBJC_SELECTOR_PREFIX);
+      } else if (std::strncmp(arguments[index], SWIFT_COMPILER_REFERENCES_PATH,
+                              std::strlen(SWIFT_COMPILER_REFERENCES_PATH)) == 0) {
+        options.referencesPath = arguments[index] + std::strlen(SWIFT_COMPILER_REFERENCES_PATH);
       } else {
         values.push_back(arguments[index]);
       }

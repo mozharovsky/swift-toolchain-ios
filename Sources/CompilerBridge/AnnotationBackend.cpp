@@ -1,6 +1,7 @@
 #include "CompilerBackend.h"
 #include "ObjectiveCChecks.h"
 #include "ObjectiveCNames.h"
+#include "References.h"
 #include "SemanticSupport.h"
 #include "SwiftCompilerBridge.h"
 #include "swift/AST/Attr.h"
@@ -11,8 +12,6 @@
 #include "swift/AST/SourceFile.h"
 #include "swift/Basic/SourceManager.h"
 #include "swift/Frontend/Frontend.h"
-#include "swift/IDE/CodeCompletionResult.h"
-#include "swift/IDE/SourceEntityWalker.h"
 #include "swift/Parse/Lexer.h"
 #include "swift/SIL/SILModule.h"
 #include "swift/SILOptimizer/PassManager/Passes.h"
@@ -131,80 +130,6 @@ void writeMacro(llvm::json::OStream &json, const swift::SourceManager &sourceMan
   });
 }
 
-/// Whether a reference's text starts like an identifier, which excludes operators and brackets.
-///
-/// Editors color names, and SourceKit also reports operator functions and subscript brackets.
-bool isNameStart(unsigned char byte) {
-  return byte == '_' || byte == '$' || byte == '`' || byte >= 0x80 ||
-         (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z');
-}
-
-/// One named reference in the primary file.
-struct Reference {
-  /// The UTF-8 byte offset of the name in the primary file.
-  unsigned offset;
-  /// The name's length in bytes.
-  unsigned length;
-  /// The kind of the referenced declaration.
-  swift::ide::CodeCompletionDeclKind kind;
-  /// The module that declares the referenced declaration.
-  swift::ModuleDecl *module;
-};
-
-/// Collects the named references of a type-checked file, following SourceKit's semantic annotator.
-///
-/// Implicit references, `self`, unavailable declarations, and the `nil` literal that a pattern
-/// turns into `Optional.none` are left out, as SourceKit does. A reference to an initializer
-/// through its type's name reports the type.
-class ReferenceCollector : public swift::SourceEntityWalker {
-public:
-  /// Creates a collector for the references inside one buffer.
-  ///
-  /// \param sourceManager The compiler instance's source manager.
-  /// \param buffer The primary file's buffer. References in macro expansions are left out.
-  ReferenceCollector(swift::SourceManager &sourceManager, unsigned buffer)
-      : sourceManager(sourceManager), buffer(buffer) {}
-
-  /// The references in walking order.
-  std::vector<Reference> references;
-
-  /// Records a reference to a declaration.
-  bool visitDeclReference(swift::ValueDecl *decl, swift::SourceRange range,
-                          swift::TypeDecl *constructorType, swift::ExtensionDecl *, swift::Type,
-                          swift::ReferenceMetaData data) override {
-    if (data.isImplicit || decl->isUnavailable()) {
-      return true;
-    }
-    auto &context = decl->getASTContext();
-    if (llvm::isa<swift::VarDecl>(decl) && decl->hasName() && decl->getName() == context.Id_self) {
-      return true;
-    }
-    const auto characters = swift::Lexer::getCharSourceRangeFromSourceRange(sourceManager, range);
-    if (!characters.isValid() ||
-        sourceManager.findBufferContainingLoc(characters.getStart()) != buffer) {
-      return true;
-    }
-    const llvm::StringRef text = sourceManager.extractText(characters, buffer);
-    if (text.empty() || !isNameStart(static_cast<unsigned char>(text.front())) ||
-        (decl == context.getOptionalNoneDecl() && text == "nil")) {
-      return true;
-    }
-    if (constructorType) {
-      decl = constructorType;
-    }
-    const auto kind = swift::ide::ContextFreeCodeCompletionResult::getCodeCompletionDeclKind(decl);
-    references.push_back({sourceManager.getLocOffsetInBuffer(characters.getStart(), buffer),
-                          characters.getByteLength(), kind, decl->getModuleContext()});
-    return true;
-  }
-
-private:
-  /// The source manager that resolves reference locations.
-  swift::SourceManager &sourceManager;
-  /// The primary file's buffer.
-  unsigned buffer;
-};
-
 /// Whether the request's cancellation flag is set.
 ///
 /// \param cancellation The flag that the bridge shares with swift_compiler_cancel_completion.
@@ -276,8 +201,7 @@ swift_toolchain::runAnnotation(const swift_toolchain::AnnotationRequest &request
   const unsigned bufferID = primary.getBufferID();
 
   const auto walkStart = std::chrono::steady_clock::now();
-  ReferenceCollector references(instance.getSourceMgr(), bufferID);
-  references.walk(primary);
+  const std::vector<Reference> references = collectReferences(primary);
   const double walkMilliseconds = millisecondsSince(walkStart);
   // A cancellation during the walk can fail declarations that the walk type-checks on demand, so
   // the request stops here whether or not the SIL passes would run.
@@ -318,17 +242,7 @@ swift_toolchain::runAnnotation(const swift_toolchain::AnnotationRequest &request
     json.attribute("status", "success");
     json.attribute("module", mainModule->getName().str());
     json.attribute("checkedSIL", checksSIL);
-    json.attributeArray("references", [&] {
-      for (const Reference &reference : references.references) {
-        json.object([&] {
-          json.attribute("offset", static_cast<int64_t>(reference.offset));
-          json.attribute("length", static_cast<int64_t>(reference.length));
-          json.attribute("kind", declarationKindName(reference.kind));
-          json.attribute("module", reference.module->getName().str());
-          json.attribute("project", reference.module == mainModule);
-        });
-      }
-    });
+    writeReferences(json, references, mainModule);
     json.attributeArray("diagnostics", [&] {
       for (const LocatedDiagnostic &diagnostic : collector.diagnostics) {
         json.object([&] {
