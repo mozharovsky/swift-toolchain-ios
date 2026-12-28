@@ -198,6 +198,21 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/ObjectiveCMethods.cmake
 ```
 
+## Build reference check
+
+This check builds the program of the last check with `-bridge-references-path=PATH`. The references
+in the file must be equal to those of an annotation of each source file, also if the program has an
+error. It takes the same inputs, and the same configuration registers it with CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/build-reference-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/BuildReferences.cmake
+```
+
 ## Asynchronous Objective-C method check
 
 This check compiles `Tests/ObjectiveCTests/AsyncMethods.swift` with the packaged simulator compiler,

@@ -109,7 +109,7 @@ void swift_toolchain::writeModuleReferences(swift::CompilerInstance &instance,
   if (error) {
     return;
   }
-  // The frontend registers the requests of the type checker but not those that the walk can use.
+  // The walk can need these requests, and the frontend registers them only for some options.
   swift::registerIDERequestFunctions(instance.getASTContext().evaluator);
   swift::ModuleDecl *mainModule = instance.getMainModule();
   llvm::json::OStream json(stream);
