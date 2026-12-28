@@ -9,6 +9,7 @@
 #include "swift/Subsystems.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/raw_ostream.h"
+#include <string>
 #include <system_error>
 #include <utility>
 
@@ -104,24 +105,26 @@ void swift_toolchain::writeReferences(llvm::json::OStream &json,
 
 void swift_toolchain::writeModuleReferences(swift::CompilerInstance &instance,
                                             llvm::StringRef path) {
-  std::error_code error;
-  llvm::raw_fd_ostream stream(path, error, llvm::sys::fs::OF_None);
-  if (error) {
-    return;
+  swift::ModuleDecl *mainModule = instance.getMainModule();
+  // With primary files, the function bodies in the other files have no types.
+  std::vector<swift::SourceFile *> files = instance.getPrimarySourceFiles().vec();
+  if (files.empty()) {
+    for (swift::FileUnit *unit : mainModule->getFiles()) {
+      if (auto *file = llvm::dyn_cast<swift::SourceFile>(unit)) {
+        files.push_back(file);
+      }
+    }
   }
   // The walk can need these requests, and the frontend registers them only for some options.
   swift::registerIDERequestFunctions(instance.getASTContext().evaluator);
-  swift::ModuleDecl *mainModule = instance.getMainModule();
-  llvm::json::OStream json(stream);
+  std::string document;
+  llvm::raw_string_ostream text(document);
+  llvm::json::OStream json(text);
   json.object([&] {
     json.attribute("schema", 1);
     json.attribute("module", mainModule->getName().str());
     json.attributeArray("files", [&] {
-      for (swift::FileUnit *unit : mainModule->getFiles()) {
-        auto *file = llvm::dyn_cast<swift::SourceFile>(unit);
-        if (!file || file->Kind == swift::SourceFileKind::MacroExpansion) {
-          continue;
-        }
+      for (swift::SourceFile *file : files) {
         json.object([&] {
           json.attribute("path", file->getFilename());
           writeReferences(json, collectReferences(*file), mainModule);
@@ -129,6 +132,14 @@ void swift_toolchain::writeModuleReferences(swift::CompilerInstance &instance,
       }
     });
   });
+  json.flush();
+  // The file appears only after every walk, so a crash in a walk leaves no part of it.
+  std::error_code error;
+  llvm::raw_fd_ostream stream(path, error, llvm::sys::fs::OF_None);
+  if (error) {
+    return;
+  }
+  stream << text.str();
   stream.close();
   if (stream.has_error()) {
     // An unchecked error of the stream ends the process.

@@ -104,6 +104,8 @@ struct FrontendArguments {
   std::vector<const char *> values;
   /// The steps that the arguments turn on.
   swift_toolchain::ObjectiveCOptions options;
+  /// The file for the references of a build, or null if the arguments name none.
+  const char *referencesPath = nullptr;
 
   /// Separates the options of the bridge from validated arguments.
   FrontendArguments(int32_t count, const char *const *arguments) {
@@ -116,7 +118,7 @@ struct FrontendArguments {
             arguments[index] + std::strlen(SWIFT_COMPILER_OBJC_SELECTOR_PREFIX);
       } else if (std::strncmp(arguments[index], SWIFT_COMPILER_REFERENCES_PATH,
                               std::strlen(SWIFT_COMPILER_REFERENCES_PATH)) == 0) {
-        options.referencesPath = arguments[index] + std::strlen(SWIFT_COMPILER_REFERENCES_PATH);
+        referencesPath = arguments[index] + std::strlen(SWIFT_COMPILER_REFERENCES_PATH);
       } else {
         values.push_back(arguments[index]);
       }
@@ -186,7 +188,7 @@ SwiftCompilerResult swift_compiler_frontend(int32_t count, const char *const *ar
       return swift_toolchain::BackendResult{1, true, incompleteArguments};
     }
     return swift_toolchain::runFrontend(remaining.count(), remaining.values.data(),
-                                        remaining.options);
+                                        remaining.options, remaining.referencesPath);
   });
 }
 

@@ -61,6 +61,10 @@
 /// `references`, which are equal to those of swift_compiler_annotate for the same file. A build can
 /// therefore replace an annotation that only needs the references.
 ///
+/// Find a file by its `path`. The order of the entries is not the order of the arguments, because
+/// the compiler puts the main file first. If the arguments have primary files, the document lists
+/// only these.
+///
 /// If the type check does not run or the bridge cannot write the file, the file does not exist.
 /// Remove an older file before the call. Completion and annotation ignore the argument.
 #define SWIFT_COMPILER_REFERENCES_PATH "-bridge-references-path="

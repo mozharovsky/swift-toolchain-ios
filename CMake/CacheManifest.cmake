@@ -28,7 +28,8 @@ function(toolchain_native_identity output)
     Sources/CompilerBridge/AnnotationBackend.cpp Sources/CompilerBridge/SemanticSupport.cpp
     Sources/CompilerBridge/SemanticSupport.h Sources/CompilerBridge/CompilerBackend.h
     Sources/CompilerBridge/ObjectiveCChecks.cpp Sources/CompilerBridge/ObjectiveCChecks.h
-    Sources/CompilerBridge/ObjectiveCNames.cpp Sources/CompilerBridge/ObjectiveCNames.h)
+    Sources/CompilerBridge/ObjectiveCNames.cpp Sources/CompilerBridge/ObjectiveCNames.h
+    Sources/CompilerBridge/References.cpp Sources/CompilerBridge/References.h)
   set(identity "platform ${TOOLCHAIN_PLATFORM}\n")
   foreach(path IN LISTS paths)
     file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/${path}" checksum)

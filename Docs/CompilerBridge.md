@@ -280,6 +280,10 @@ The document has `"schema": 1`, the `module` name, and `files`. Each entry has t
 source file from the arguments and its `references`. They have the format of an annotation, and
 both operations collect them with the same function.
 
+Find a file by its `path`, because the compiler puts the main file first. If the arguments have
+primary files, the document lists only these. The compiler does not type-check the function bodies
+in the other files.
+
 If the type check does not run or the file cannot be written, no file exists, and the result of the
 build does not change. An application then has to annotate the files. The bridge does not remove an
 older file at this path before the build.

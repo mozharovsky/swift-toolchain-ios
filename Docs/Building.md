@@ -202,7 +202,8 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
 
 This check builds the program of the last check with `-bridge-references-path=PATH`. The references
 in the file must be equal to those of an annotation of each source file, also if the program has an
-error. It takes the same inputs, and the same configuration registers it with CTest.
+error. A build without the option must write the same object. The check takes the same inputs, and
+the same configuration registers it with CTest.
 
 ```sh
 mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \

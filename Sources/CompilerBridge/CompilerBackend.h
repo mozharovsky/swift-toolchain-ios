@@ -25,15 +25,15 @@ struct ObjectiveCOptions {
   bool checksCalls = false;
   /// The prefix for renameObjectiveCMethods, or null if the methods keep their selectors.
   const char *selectorPrefix = nullptr;
-  /// The file for writeModuleReferences, or null if the build writes no references.
-  const char *referencesPath = nullptr;
 };
 
 /// The bridge calls the real frontend only after validating and serializing the request.
 ///
 /// \param options The steps between the type check and SILGen.
+/// \param referencesPath The file for writeModuleReferences, or null if the build writes no
+///   references.
 BackendResult runFrontend(int32_t count, const char *const *arguments,
-                          const ObjectiveCOptions &options);
+                          const ObjectiveCOptions &options, const char *referencesPath);
 
 /// The bridge keeps object metadata extraction in the same process-wide operation sequence.
 BackendResult runAutolink(int32_t count, const char *const *arguments);

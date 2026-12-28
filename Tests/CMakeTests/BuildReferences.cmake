@@ -1,6 +1,6 @@
-# The check builds a program with the packaged simulator compiler in a booted iOS Simulator. The build
-# writes the references of the program into a file. They must be equal to those of an annotation of
-# each source file, also if the program has an error.
+# The check builds a program with the packaged simulator compiler in a booted iOS Simulator. The
+# build writes the references of the program into a file. They must be equal to those of an
+# annotation of each source file, also if the program has an error.
 foreach(input TOOLCHAIN_TEST_FRAMEWORKS TOOLCHAIN_TEST_SIMULATOR TOOLCHAIN_BOOTSTRAP_ROOT)
   if(NOT DEFINED ${input} OR "${${input}}" STREQUAL "")
     message(FATAL_ERROR "Set ${input} to run the reference check.")
@@ -45,17 +45,47 @@ set(names Names MoreNames KeptNames Delegates)
 set(files ${names})
 list(TRANSFORM files REPLACE "^(.+)$" "${TOOLCHAIN_SOURCE_DIR}/Tests/ObjectiveCTests/\\1.swift")
 
-# Builds a program and compares the references of its files with annotations. Each remaining argument
-# is a source file.
+# Finds the references of a source file in a document. The order of the files does not matter.
+function(find_references output document path)
+  string(JSON count LENGTH "${document}" files)
+  math(EXPR last "${count} - 1")
+  foreach(index RANGE ${last})
+    string(JSON candidate GET "${document}" files ${index} path)
+    if(candidate STREQUAL path)
+      string(JSON references GET "${document}" files ${index} references)
+      set(${output} "${references}" PARENT_SCOPE)
+      return()
+    endif()
+  endforeach()
+  message(FATAL_ERROR "The build lists no references of ${path}.")
+endfunction()
+
+# Builds a program and compares the references of its files with annotations. The object must be
+# equal to the one of a build without the file. Each remaining argument is a source file.
 function(check_references name expected_status)
   set(document_path "${TOOLCHAIN_TEST_ROOT}/${name}.json")
-  execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}"
-    "${TOOLCHAIN_TEST_ROOT}/FrontendTool" -c ${ARGN} ${options} -O
-    "-bridge-references-path=${document_path}" -o "${TOOLCHAIN_TEST_ROOT}/${name}.o"
-    RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE diagnostics)
-  if(NOT status EQUAL expected_status)
-    message(FATAL_ERROR "The build of ${name} ended with ${status} instead of ${expected_status}. \
-${diagnostics}")
+  set(object "${TOOLCHAIN_TEST_ROOT}/${name}.o")
+  set(objects "")
+  foreach(option "" "-bridge-references-path=${document_path}")
+    file(REMOVE "${object}")
+    execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}"
+      "${TOOLCHAIN_TEST_ROOT}/FrontendTool" -c ${ARGN} ${options} -O ${option} -o "${object}"
+      RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE diagnostics)
+    if(NOT status EQUAL expected_status)
+      message(FATAL_ERROR "The build of ${name} ended with ${status} instead of \
+${expected_status}. ${diagnostics}")
+    endif()
+    if(EXISTS "${object}")
+      file(SHA256 "${object}" digest)
+      list(APPEND objects "${digest}")
+    else()
+      list(APPEND objects "no object")
+    endif()
+  endforeach()
+  list(REMOVE_DUPLICATES objects)
+  list(LENGTH objects count)
+  if(NOT count EQUAL 1)
+    message(FATAL_ERROR "The file for the references changes the object of ${name}.")
   endif()
   file(READ "${document_path}" document)
   string(JSON count LENGTH "${document}" files)
@@ -63,20 +93,14 @@ ${diagnostics}")
   if(NOT count EQUAL expected_count)
     message(FATAL_ERROR "The build of ${name} lists ${count} files instead of ${expected_count}.")
   endif()
-  math(EXPR last "${count} - 1")
-  foreach(index RANGE ${last})
-    list(GET ARGN ${index} file)
-    string(JSON path GET "${document}" files ${index} path)
-    if(NOT path STREQUAL file)
-      message(FATAL_ERROR "The build of ${name} lists ${path} instead of ${file}.")
-    endif()
+  foreach(file IN LISTS ARGN)
     execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}"
       "${TOOLCHAIN_TEST_ROOT}/AnnotationTool" "${file}" -typecheck ${ARGN} ${options}
       RESULT_VARIABLE status OUTPUT_VARIABLE annotation ERROR_VARIABLE error)
     if(NOT status EQUAL 0)
       message(FATAL_ERROR "The packaged compiler could not annotate ${file}. ${error}")
     endif()
-    string(JSON actual GET "${document}" files ${index} references)
+    find_references(actual "${document}" "${file}")
     string(JSON expected GET "${annotation}" references)
     string(JSON size LENGTH "${annotation}" references)
     if(size EQUAL 0)
@@ -95,11 +119,35 @@ check_references(Program 0 ${files})
 # The file has uses that the bridge refuses after the type check.
 check_references(Refused 1 "${TOOLCHAIN_SOURCE_DIR}/Tests/ObjectiveCTests/Calls.swift")
 
-# The compiler finds this error itself. References beside the error can be absent, but a build and an
-# annotation leave out the same ones.
+# The compiler finds this error itself. References beside the error can be absent, but a build and
+# an annotation leave out the same ones.
 set(wrong "${TOOLCHAIN_TEST_ROOT}/Wrong.swift")
 file(WRITE "${wrong}" "func add(_ value: Int) -> Int { value + 1 }\nlet sum: String = add(2)\n")
 check_references(Wrong 1 "${wrong}")
+
+# The compiler type-checks only the function bodies of a primary file.
+list(GET files 0 first)
+list(SUBLIST files 1 -1 others)
+execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}"
+  "${TOOLCHAIN_TEST_ROOT}/FrontendTool" -c -primary-file "${first}" ${others} ${options}
+  "-bridge-references-path=${TOOLCHAIN_TEST_ROOT}/Primary.json"
+  -o "${TOOLCHAIN_TEST_ROOT}/Primary.o"
+  RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE diagnostics)
+if(NOT status EQUAL 0)
+  message(FATAL_ERROR "The packaged compiler could not compile ${first}. ${diagnostics}")
+endif()
+file(READ "${TOOLCHAIN_TEST_ROOT}/Primary.json" primary)
+file(READ "${TOOLCHAIN_TEST_ROOT}/Program.json" program)
+string(JSON count LENGTH "${primary}" files)
+if(NOT count EQUAL 1)
+  message(FATAL_ERROR "A build with one primary file lists ${count} files.")
+endif()
+find_references(actual "${primary}" "${first}")
+find_references(expected "${program}" "${first}")
+string(JSON equal EQUAL "${actual}" "${expected}")
+if(NOT equal)
+  message(FATAL_ERROR "A build with a primary file has other references. ${actual} ${expected}")
+endif()
 
 # A build must also succeed if the bridge cannot write the file.
 execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}"

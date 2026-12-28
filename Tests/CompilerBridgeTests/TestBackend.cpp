@@ -45,10 +45,12 @@ std::string describe(const swift_toolchain::ObjectiveCOptions &options) {
 
 swift_toolchain::BackendResult
 swift_toolchain::runFrontend(int32_t count, const char *const *arguments,
-                             const swift_toolchain::ObjectiveCOptions &options) {
+                             const swift_toolchain::ObjectiveCOptions &options,
+                             const char *referencesPath) {
   if (std::strcmp(arguments[0], "print-options") == 0) {
     ++calls;
-    std::string message = describe(options);
+    std::string message =
+        describe(options) + ", " + (referencesPath ? referencesPath : "no references");
     for (int32_t index = 1; index < count; ++index) {
       message += std::string(", ") + arguments[index];
     }

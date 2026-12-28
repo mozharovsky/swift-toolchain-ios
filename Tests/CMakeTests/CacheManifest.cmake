@@ -41,3 +41,16 @@ file(WRITE "${root}/receipt.json" "${invalid}")
 expect_cache(FALSE "unexpected file identity" "${identity}")
 file(WRITE "${root}/receipt.json" "${original_manifest}")
 expect_cache(TRUE "" "${identity}")
+
+# Packaging accepts a cached library if its inputs have the same identity. A source that the list
+# lacks could change without a new library.
+file(READ "${TOOLCHAIN_SOURCE_DIR}/CMake/CacheManifest.cmake" manifest)
+file(GLOB sources RELATIVE "${TOOLCHAIN_SOURCE_DIR}"
+  "${TOOLCHAIN_SOURCE_DIR}/Sources/CompilerBridge/*.cpp"
+  "${TOOLCHAIN_SOURCE_DIR}/Sources/CompilerBridge/*.h")
+foreach(source IN LISTS sources)
+  string(FIND "${manifest}" "${source}" position)
+  if(position EQUAL -1)
+    message(FATAL_ERROR "The identity of the native libraries does not include ${source}.")
+  endif()
+endforeach()

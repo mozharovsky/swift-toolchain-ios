@@ -36,7 +36,9 @@ std::vector<Reference> collectReferences(swift::SourceFile &file);
 void writeReferences(llvm::json::OStream &json, const std::vector<Reference> &references,
                      const swift::ModuleDecl *mainModule);
 
-/// Writes the references of every source file of the program into a JSON file.
+/// Writes the references of the type-checked source files of the program into a JSON file.
+///
+/// They are the primary files, or every file if the build has no primary file.
 ///
 /// If the file cannot be written, it does not exist after the call. The caller of the bridge reads
 /// a missing file as no result, and the build goes on.
