@@ -279,8 +279,9 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" -DTOOLCHAIN_TEST_FIXTURE=Missin
 
 This check compiles `Tests/DiagnosticTests/TypeSizes.swift` with the packaged simulator compiler, once
 for each condition in the file. Each condition declares one type. The compiler must report the error
-that the comment of the type names, and it must accept the type without a comment. A compiler without
+that the comment of the type names, and it must accept the types without a comment. A compiler without
 `TypeSizeLimits.patch` ends the process at three of the types, and it reports no error for the others.
+Some conditions pass `-type-size-limit`. A compiler without `TypeSizeLimitOption.patch` rejects it.
 The check needs almost 6 GB of memory. It uses the inputs of the result builder check, and the same
 configuration registers it with CTest.
 

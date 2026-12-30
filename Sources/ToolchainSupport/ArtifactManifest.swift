@@ -118,6 +118,12 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// The code is then wrong, or the compiler ends the process. Consumers that compile code of
     /// other people can require it.
     package let typeSizeLimitsPatchSHA256: String?
+    /// The identity of the frontend option `-type-size-limit`, absent from releases before the
+    /// patch.
+    ///
+    /// Compilers without this patch reject the option as an unknown argument. Consumers that pass
+    /// it must require this value.
+    package let typeSizeLimitOptionPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -280,6 +286,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let typeSizeLimitsPatchSHA256 {
             try CompilerArtifact.validateChecksum(typeSizeLimitsPatchSHA256)
+        }
+        if let typeSizeLimitOptionPatchSHA256 {
+            try CompilerArtifact.validateChecksum(typeSizeLimitOptionPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)

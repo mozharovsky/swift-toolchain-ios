@@ -239,6 +239,10 @@ The manifest records `typeSizeLimitsPatchSHA256` for the errors of `TypeSizeLimi
 from earlier releases omit it. Their compilers report no error for a value of 512 MiB or more, or for
 a class with an instance of 4 GiB or more.
 
+The manifest records `typeSizeLimitOptionPatchSHA256` for the option `-type-size-limit` of
+`TypeSizeLimitOption.patch`. Manifests from earlier releases omit it. Their compilers reject the
+option.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts

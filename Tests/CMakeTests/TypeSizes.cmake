@@ -1,6 +1,7 @@
 # The check runs the packaged simulator compiler in a booted iOS Simulator. The compiler builds
 # Tests/DiagnosticTests/TypeSizes.swift once for each condition in the file. It must report the error
 # that the comment of the branch names, and no other error. A branch without an error must compile.
+# A comment can also name options for the branch.
 foreach(input TOOLCHAIN_TEST_FRAMEWORKS TOOLCHAIN_TEST_SIMULATOR TOOLCHAIN_BOOTSTRAP_ROOT)
   if(NOT DEFINED ${input} OR "${${input}}" STREQUAL "")
     message(FATAL_ERROR "Set ${input} to run the type size check.")
@@ -25,13 +26,16 @@ execute_process(COMMAND xcrun --sdk "${TOOLCHAIN_APPLE_SDK}" clang -target "${TO
   "-Wl,-rpath,${TOOLCHAIN_TEST_FRAMEWORKS}" -o "${tool}" COMMAND_ERROR_IS_FATAL ANY)
 
 set(fixture "${TOOLCHAIN_SOURCE_DIR}/Tests/DiagnosticTests/TypeSizes.swift")
-file(STRINGS "${fixture}" lines REGEX "^ *(#if|#elseif|// error:) ")
+file(STRINGS "${fixture}" lines REGEX "^ *(#if|#elseif|// error:|// options:) ")
 set(conditions "")
 foreach(line IN LISTS lines)
   if(line MATCHES "^#[a-z]+ ([A-Z]+)$")
     set(condition "${CMAKE_MATCH_1}")
     list(APPEND conditions "${condition}")
     set(expected_${condition} "")
+    set(options_${condition} "")
+  elseif(line MATCHES "^ *// options: (.*)$")
+    separate_arguments(options_${condition} UNIX_COMMAND "${CMAKE_MATCH_1}")
   elseif(line MATCHES "^ *// (error: .*)$")
     set(expected_${condition} "${CMAKE_MATCH_1}")
   else()
@@ -46,7 +50,7 @@ foreach(condition IN LISTS conditions)
     set(expected_status 0)
   endif()
   execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}" "${tool}"
-    -c "${fixture}" -D "${condition}" -O
+    -c "${fixture}" -D "${condition}" ${options_${condition}} -O
     -target arm64-apple-ios26.0 -sdk "${TOOLCHAIN_TEST_ROOT}/sdk"
     -resource-dir "${TOOLCHAIN_BOOTSTRAP_ROOT}/lib/swift" -parse-as-library -swift-version 6
     -module-name Fixture -module-cache-path "${TOOLCHAIN_TEST_ROOT}/module-cache"

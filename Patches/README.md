@@ -203,6 +203,14 @@ is then wrong, or the compiler ends.
 Both limits hold for types with a fixed layout. Remove the patch when the pinned revision contains both
 commits. The branch `release/6.5.x` contains them.
 
+`TypeSizeLimitOption.patch` applies to the result of `TypeSizeLimits.patch`. It adds the frontend
+option `-type-size-limit`. The compiler then reports an error for each type with this number of bytes
+or more. The compiler keeps one bit for each bit of a type and copies these bits up to four times. For
+a structure of 511 MiB, it needs 2.7 GB of memory. An application that embeds the compiler can set a
+limit that fits its memory. Without the option, nothing changes.
+
+Swift has no such option. Keep the patch as long as an application passes it.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module
