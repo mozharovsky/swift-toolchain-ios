@@ -60,6 +60,13 @@ function(find_references output document path)
   message(FATAL_ERROR "The build lists no references of ${path}.")
 endfunction()
 
+# Fails if a successful build has written no object.
+function(require_object name)
+  if(NOT EXISTS "${TOOLCHAIN_TEST_ROOT}/${name}.o")
+    message(FATAL_ERROR "The build of ${name} succeeded without an object.")
+  endif()
+endfunction()
+
 # Builds a program and compares the references of its files with annotations. The object must be
 # equal to the one of a build without the file. Each remaining argument is a source file.
 function(check_references name expected_status)
@@ -74,6 +81,9 @@ function(check_references name expected_status)
     if(NOT status EQUAL expected_status)
       message(FATAL_ERROR "The build of ${name} ended with ${status} instead of \
 ${expected_status}. ${diagnostics}")
+    endif()
+    if(status EQUAL 0)
+      require_object("${name}")
     endif()
     if(EXISTS "${object}")
       file(SHA256 "${object}" digest)
@@ -136,6 +146,7 @@ execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}"
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "The packaged compiler could not compile ${first}. ${diagnostics}")
 endif()
+require_object(Primary)
 file(READ "${TOOLCHAIN_TEST_ROOT}/Primary.json" primary)
 file(READ "${TOOLCHAIN_TEST_ROOT}/Program.json" program)
 string(JSON count LENGTH "${primary}" files)
@@ -158,4 +169,5 @@ execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}"
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "The build failed because it could not write the references. ${diagnostics}")
 endif()
+require_object(Unwritten)
 message(STATUS "A build writes the references that an annotation of each file returns.")
