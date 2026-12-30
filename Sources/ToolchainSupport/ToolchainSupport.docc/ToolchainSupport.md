@@ -27,6 +27,8 @@ Payload conversion requires an Apple platform. Metadata and repository validatio
 - ``CompilerArtifactSlice``
 - ``GuestBuiltins``
 - ``GuestFoundation``
+- ``LibrarySize``
+- ``LibrarySizeLimits``
 - ``LibrarySymbols``
 - ``MacroBuildSupport``
 - ``PayloadCompression``
