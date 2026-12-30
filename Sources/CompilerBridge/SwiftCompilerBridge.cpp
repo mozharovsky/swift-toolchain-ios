@@ -145,7 +145,19 @@ struct FrontendArguments {
              return isLetter(character) || (character >= '0' && character <= '9');
            });
   }
+
+  /// Whether the path for the references can name a file. For a hyphen, LLVM writes to the standard
+  /// output and then closes it for the whole process.
+  bool hasValidReferencesPath() const {
+    return referencesPath == nullptr || std::strcmp(referencesPath, "-") != 0;
+  }
 };
+
+/// The message for a references path that stands for the standard output.
+constexpr const char *invalidReferencesPath =
+    "The value of " SWIFT_COMPILER_REFERENCES_PATH
+    " must name a file. A hyphen stands for the standard output. Use `./-` for a file with this "
+    "name.";
 
 /// The message for a prefix that no identifier can start with.
 constexpr const char *invalidPrefix =
@@ -183,6 +195,9 @@ SwiftCompilerResult swift_compiler_frontend(int32_t count, const char *const *ar
     const FrontendArguments remaining(count, arguments);
     if (!remaining.hasValidPrefix()) {
       return swift_toolchain::BackendResult{1, true, invalidPrefix};
+    }
+    if (!remaining.hasValidReferencesPath()) {
+      return swift_toolchain::BackendResult{1, true, invalidReferencesPath};
     }
     if (remaining.values.empty()) {
       return swift_toolchain::BackendResult{1, true, incompleteArguments};

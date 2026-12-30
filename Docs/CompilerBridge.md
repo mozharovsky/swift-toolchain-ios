@@ -298,7 +298,8 @@ in the other files.
 
 If the type check does not run or the file cannot be written, no file exists, and the result of the
 build does not change. An application then has to annotate the files. The bridge does not remove an
-older file at this path before the build.
+older file at this path before the build. It refuses the path `-`, because this path stands for the
+standard output.
 
 ### Annotation document
 

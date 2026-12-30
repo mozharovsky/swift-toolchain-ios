@@ -271,6 +271,23 @@ void checkSelectorPrefixes() {
   release(result);
 }
 
+/// A path that stands for the standard output never reaches the backend.
+void checkReferencesPaths() {
+  const int before = test_backend::callCount();
+  const char *output[] = {"valid", SWIFT_COMPILER_REFERENCES_PATH "-"};
+  auto refused = swift_compiler_frontend(2, output);
+  expect(refused.exitCode == 1 && refused.canRunAgain &&
+             documentContains(refused, SWIFT_COMPILER_REFERENCES_PATH " must name a file"),
+         "The standard output was accepted as the file for the references.");
+  release(refused);
+  expect(test_backend::callCount() == before, "The standard output reached the backend.");
+
+  const char *file[] = {"valid", SWIFT_COMPILER_REFERENCES_PATH "./-"};
+  auto accepted = swift_compiler_frontend(2, file);
+  expect(accepted.exitCode == 0, "A file whose name is a hyphen was refused.");
+  release(accepted);
+}
+
 /// A call that has only options of the bridge has no argument for the compiler.
 void checkOptionsWithoutArguments() {
   const int before = test_backend::callCount();
@@ -379,6 +396,7 @@ int main() {
   checkCompletion();
   checkAnnotationValidation();
   checkSelectorPrefixes();
+  checkReferencesPaths();
   checkOptionsWithoutArguments();
   checkAnnotation();
   checkStickyFailure();

@@ -66,7 +66,8 @@
 /// only these.
 ///
 /// If the type check does not run or the bridge cannot write the file, the file does not exist.
-/// Remove an older file before the call. Completion and annotation ignore the argument.
+/// Remove an older file before the call. The path `-` is an error, because it stands for the
+/// standard output. Completion and annotation ignore the argument.
 #define SWIFT_COMPILER_REFERENCES_PATH "-bridge-references-path="
 
 #ifdef __cplusplus
