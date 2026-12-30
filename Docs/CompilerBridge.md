@@ -1,6 +1,6 @@
 # Compiler bridge
 
-`Sources/CompilerBridge/SwiftCompilerBridge.h` declares C ABI version 4. An embedding application
+`Sources/CompilerBridge/SwiftCompilerBridge.h` declares C ABI version 5. An embedding application
 checks `swift_compiler_abi_version()` before calling the frontend, object reader, WebAssembly
 linker, completion, or annotation. The real backend uses Swift's `performFrontend`,
 `autolink_extract_main`, and `lldMain`. Completion uses Swift's IDE inspection instance, and
@@ -11,8 +11,9 @@ The frontend writes a WebAssembly object for the WASI target and a Mach-O object
 target, such as `arm64-apple-ios26.0`. The linker entry point links only WebAssembly programs.
 
 Version 2 adds semantic completion, version 3 adds semantic annotation, and version 4 adds the
-[options for Objective-C methods](#objective-c-methods). The earlier operations and their result
-layout are unchanged.
+[options for Objective-C methods](#objective-c-methods). Version 5 adds the option for the
+[references from a build](#references-from-a-build). The earlier operations and their result layout
+are unchanged.
 
 The bridge links Swift's compiler implementation modules and initializes them once before entering
 the frontend. This registers the AST and SIL classes, analyses, and optimization passes that the
@@ -280,6 +281,26 @@ the type. References inside macro expansions and references whose text does not 
 identifier, such as operators and subscript brackets, are left out. Declarations themselves are not
 references, so an editor colors declaration names from syntax.
 
+### References from a build
+
+A build has the same type-checked files as an annotation. With `-bridge-references-path=PATH`,
+`swift_compiler_frontend` writes the references of every source file to a JSON file after the type
+check, also if the program has errors. An application that only needs the names of a program can
+read this file and save the second type check.
+
+The document has `"schema": 1`, the `module` name, and `files`. Each entry has the `path` of a
+source file from the arguments and its `references`. They have the format of an annotation, and
+both operations collect them with the same function.
+
+Find a file by its `path`, because the compiler puts the main file first. If the arguments have
+primary files, the document lists only these. The compiler does not type-check the function bodies
+in the other files.
+
+If the type check does not run or the file cannot be written, no file exists, and the result of the
+build does not change. An application then has to annotate the files. The bridge does not remove an
+older file at this path before the build. It refuses the path `-`, because this path stands for the
+standard output.
+
 ### Annotation document
 
 Every annotation result carries an owned JSON document with `"schema": 1` and a `status` of
@@ -330,8 +351,9 @@ validation, cancellation before and during a run, the reset, and the poisoned se
 annotation checks cover request validation, forwarding, cancellation shared with completion, and
 the poisoned session. The [annotation location check](Building.md#annotation-location-check) covers
 the offsets of diagnostics with the real compiler, and the
-[Objective-C method check](Building.md#objective-c-method-check) covers the two options. A separate
-target checks the completion ranking without a compiler.
+[Objective-C method check](Building.md#objective-c-method-check) covers the two options. The
+[build reference check](Building.md#build-reference-check) compares a build with annotations. A
+separate target checks the completion ranking without a compiler.
 
 `TOOLCHAIN_ENABLE_SANITIZERS` defaults to `OFF`. Setting it to `ON` instruments the bridge and
 bundled-plugin host tests with ASan and UBSan. `mise run native-check` enables this option. The test
@@ -345,5 +367,6 @@ matching host LLVM support archives. Those tests execute on the build machine an
 execution of the complete compiler on iPhone.
 
 The production Swift target links `NativeBackend.cpp`, `CompletionBackend.cpp`,
-`AnnotationBackend.cpp`, `ObjectiveCChecks.cpp`, `ObjectiveCNames.cpp`, and `SemanticSupport.cpp`.
+`AnnotationBackend.cpp`, `ObjectiveCChecks.cpp`, `ObjectiveCNames.cpp`, `References.cpp`, and
+`SemanticSupport.cpp`.
 The test backend is never part of that target.

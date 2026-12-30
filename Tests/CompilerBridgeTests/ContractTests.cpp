@@ -65,14 +65,20 @@ void checkOwnershipAndRecovery() {
 }
 
 /// The bridge reads its own arguments, and the backend receives the others in their order.
-void checkObjectiveCArguments() {
-  const char *arguments[] = {SWIFT_COMPILER_CHECK_OBJC_CALLS, "print-options", "first",
-                             SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "app_", "second"};
-  auto all = swift_compiler_frontend(5, arguments);
+void checkBridgeArguments() {
+  const char *arguments[] = {SWIFT_COMPILER_CHECK_OBJC_CALLS,
+                             "print-options",
+                             "first",
+                             SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "app_",
+                             SWIFT_COMPILER_REFERENCES_PATH "/tmp/a=b.json",
+                             "second"};
+  auto all = swift_compiler_frontend(6, arguments);
   auto none = swift_compiler_frontend(2, arguments + 1);
-  expect(all.exitCode == 0 && std::string(all.message) == "checks, app_, first, second",
+  expect(all.exitCode == 0 &&
+             std::string(all.message) == "checks, app_, /tmp/a=b.json, first, second",
          "The frontend lost an argument or an option.");
-  expect(none.exitCode == 0 && std::string(none.message) == "no checks, no prefix, first",
+  expect(none.exitCode == 0 &&
+             std::string(none.message) == "no checks, no prefix, no references, first",
          "The frontend kept an option of an earlier call.");
   release(all);
   release(none);
@@ -159,9 +165,10 @@ void checkCompletion() {
          "A completion lost its cursor or result.");
   release(success);
 
-  const char *options[] = {SWIFT_COMPILER_CHECK_OBJC_CALLS, "valid"};
+  const char *options[] = {SWIFT_COMPILER_CHECK_OBJC_CALLS, "valid",
+                           SWIFT_COMPILER_REFERENCES_PATH "References.json"};
   auto ignoring = completionRequest(14, options, "let a = 1");
-  ignoring.argumentCount = 2;
+  ignoring.argumentCount = 3;
   auto ignored = swift_compiler_complete(&ignoring);
   expect(documentContains(ignored, "\"arguments\":1}"),
          "A completion received an argument of the bridge.");
@@ -264,17 +271,35 @@ void checkSelectorPrefixes() {
   release(result);
 }
 
+/// A path that stands for the standard output never reaches the backend.
+void checkReferencesPaths() {
+  const int before = test_backend::callCount();
+  const char *output[] = {"valid", SWIFT_COMPILER_REFERENCES_PATH "-"};
+  auto refused = swift_compiler_frontend(2, output);
+  expect(refused.exitCode == 1 && refused.canRunAgain &&
+             documentContains(refused, SWIFT_COMPILER_REFERENCES_PATH " must name a file"),
+         "The standard output was accepted as the file for the references.");
+  release(refused);
+  expect(test_backend::callCount() == before, "The standard output reached the backend.");
+
+  const char *file[] = {"valid", SWIFT_COMPILER_REFERENCES_PATH "./-"};
+  auto accepted = swift_compiler_frontend(2, file);
+  expect(accepted.exitCode == 0, "A file whose name is a hyphen was refused.");
+  release(accepted);
+}
+
 /// A call that has only options of the bridge has no argument for the compiler.
 void checkOptionsWithoutArguments() {
   const int before = test_backend::callCount();
   const char *options[] = {SWIFT_COMPILER_CHECK_OBJC_CALLS,
-                           SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "app_"};
+                           SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "app_",
+                           SWIFT_COMPILER_REFERENCES_PATH "References.json"};
   auto completion = completionRequest(45, options, "let a = 1");
-  completion.argumentCount = 2;
+  completion.argumentCount = 3;
   auto annotation = annotationRequest(46, options, "let a = 1");
-  annotation.argumentCount = 2;
+  annotation.argumentCount = 3;
   for (const auto &result :
-       {swift_compiler_frontend(2, options), swift_compiler_complete(&completion),
+       {swift_compiler_frontend(3, options), swift_compiler_complete(&completion),
         swift_compiler_annotate(&annotation)}) {
     expect(result.exitCode == 1 && result.canRunAgain && documentContains(result, "is incomplete."),
            "A call without a compiler argument was accepted.");
@@ -292,9 +317,10 @@ void checkAnnotation() {
   expect(success.exitCode == 0 && documentContains(success, "\"sourceLength\":9"),
          "An annotation lost its source or result.");
   const char *options[] = {"valid", SWIFT_COMPILER_CHECK_OBJC_CALLS,
-                           SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "app_"};
+                           SWIFT_COMPILER_OBJC_SELECTOR_PREFIX "app_",
+                           SWIFT_COMPILER_REFERENCES_PATH "References.json"};
   auto checking = annotationRequest(43, options, "let a = 1");
-  checking.argumentCount = 3;
+  checking.argumentCount = 4;
   auto checked = swift_compiler_annotate(&checking);
   expect(documentContains(success, "\"options\":\"no checks, no prefix\"") &&
              documentContains(checked, "\"arguments\":1,\"options\":\"checks, app_\""),
@@ -364,12 +390,13 @@ int main() {
          "The C ABI version differs.");
   checkArguments();
   checkOwnershipAndRecovery();
-  checkObjectiveCArguments();
+  checkBridgeArguments();
   checkSerialization();
   checkCompletionValidation();
   checkCompletion();
   checkAnnotationValidation();
   checkSelectorPrefixes();
+  checkReferencesPaths();
   checkOptionsWithoutArguments();
   checkAnnotation();
   checkStickyFailure();

@@ -13,6 +13,7 @@ add_swift_host_library(SwiftCompilerBridge SHARED
   "${CMAKE_CURRENT_LIST_DIR}/AnnotationBackend.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/ObjectiveCChecks.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/ObjectiveCNames.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/References.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/SemanticSupport.cpp"
   HAS_SWIFT_MODULES)
 target_sources(SwiftCompilerBridge PRIVATE

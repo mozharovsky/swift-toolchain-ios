@@ -1,6 +1,7 @@
 #include "CompilerBackend.h"
 #include "ObjectiveCChecks.h"
 #include "ObjectiveCNames.h"
+#include "References.h"
 #include "lld/Common/Driver.h"
 #include "swift/AST/DiagnosticEngine.h"
 #include "swift/Basic/InitializeSwiftModules.h"
@@ -32,11 +33,14 @@ class DiagnosticCapture : public swift::FrontendObserver {
   swift::PrintingDiagnosticConsumer consumer;
   /// The steps between the type check and SILGen.
   swift_toolchain::ObjectiveCOptions options;
+  /// The file for the references of the program, or null.
+  const char *referencesPath;
 
 public:
-  /// The caller owns the destination stream until performFrontend returns.
-  DiagnosticCapture(llvm::raw_ostream &stream, swift_toolchain::ObjectiveCOptions options)
-      : consumer(stream), options(options) {}
+  /// The caller owns the destination stream and the path until performFrontend returns.
+  DiagnosticCapture(llvm::raw_ostream &stream, swift_toolchain::ObjectiveCOptions options,
+                    const char *referencesPath)
+      : consumer(stream), options(options), referencesPath(referencesPath) {}
 
   /// Setup diagnostics emitted before this callback can still reach standard error.
   void configuredCompiler(swift::CompilerInstance &instance) override {
@@ -45,6 +49,9 @@ public:
 
   /// An error of these steps stops the frontend before SILGen, as an error of the type check does.
   void performedSemanticAnalysis(swift::CompilerInstance &instance) override {
+    if (referencesPath) {
+      swift_toolchain::writeModuleReferences(instance, referencesPath);
+    }
     if (options.checksCalls) {
       swift_toolchain::checkObjectiveCCalls(instance);
     }
@@ -63,11 +70,12 @@ void swift_toolchain::prepareNativeCompiler() {
 
 swift_toolchain::BackendResult swift_toolchain::runFrontend(int32_t count,
                                                             const char *const *arguments,
-                                                            const ObjectiveCOptions &options) {
+                                                            const ObjectiveCOptions &options,
+                                                            const char *referencesPath) {
   prepareNativeCompiler();
   std::string message;
   llvm::raw_string_ostream stream(message);
-  DiagnosticCapture capture(stream, options);
+  DiagnosticCapture capture(stream, options, referencesPath);
   const int result = swift::performFrontend({arguments, static_cast<size_t>(count)},
                                             "swift-compiler", &imageAnchor, &capture);
   return {result, true, std::move(message)};

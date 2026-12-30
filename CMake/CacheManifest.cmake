@@ -1,8 +1,8 @@
 include("${CMAKE_CURRENT_LIST_DIR}/ArtifactHelpers.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/CompilerSupportModules.cmake")
 
-# Input hashes describe the producer code whose outputs a later packaging run can consume.
-function(toolchain_native_identity output)
+# The files whose changes require new native libraries. The paths are relative to the repository.
+function(toolchain_native_inputs output)
   set(paths CMake/Inputs.cmake Toolchain.lock.json Patches/DisableImmediateExecution.patch
     Patches/AppleFileSystemMetadata.patch CMake/IncludeAppleFileSystemMetadata.cmake
     Patches/RestrictedSwiftNativeProfile.patch Patches/RestrictedLLVMNativeProfile.patch
@@ -29,7 +29,14 @@ function(toolchain_native_identity output)
     Sources/CompilerBridge/AnnotationBackend.cpp Sources/CompilerBridge/SemanticSupport.cpp
     Sources/CompilerBridge/SemanticSupport.h Sources/CompilerBridge/CompilerBackend.h
     Sources/CompilerBridge/ObjectiveCChecks.cpp Sources/CompilerBridge/ObjectiveCChecks.h
-    Sources/CompilerBridge/ObjectiveCNames.cpp Sources/CompilerBridge/ObjectiveCNames.h)
+    Sources/CompilerBridge/ObjectiveCNames.cpp Sources/CompilerBridge/ObjectiveCNames.h
+    Sources/CompilerBridge/References.cpp Sources/CompilerBridge/References.h)
+  set(${output} "${paths}" PARENT_SCOPE)
+endfunction()
+
+# Input hashes describe the producer code whose outputs a later packaging run can consume.
+function(toolchain_native_identity output)
+  toolchain_native_inputs(paths)
   set(identity "platform ${TOOLCHAIN_PLATFORM}\n")
   foreach(path IN LISTS paths)
     file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/${path}" checksum)
