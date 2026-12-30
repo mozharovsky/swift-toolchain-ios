@@ -156,6 +156,18 @@ The arguments are complete only for a program of one module. With several module
 The annotation reports the errors of both arguments for its input and no errors of the other files.
 Completion ignores the arguments.
 
+## Type sizes
+
+A value needs less than 512 MiB, and an instance of a class needs less than 4 GiB. If a type with a
+fixed layout is larger, the frontend reports an error. The error has a line only for an enum.
+
+The compiler can need 5 bytes of memory for each byte of a type, and it keeps 3 of them until it
+ends. A structure of 511 MiB takes 2.7 GB, and one of 64 MiB takes 350 MB. If your application has
+less memory, pass `-type-size-limit` with a number of bytes to the frontend. The compiler then
+reports an error for each type that has this size or more, also for a class. With
+`-type-size-limit 67108864`, each type needs less than 64 MiB. The option does not limit all types
+together.
+
 ## Completion
 
 `swift_compiler_complete` lists the completions at a cursor for an editor. Its request names the

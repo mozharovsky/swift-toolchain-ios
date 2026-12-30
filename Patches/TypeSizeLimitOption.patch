@@ -1,0 +1,211 @@
+The compiler keeps one bit for each bit of a type with a fixed layout. A type and the types that it
+contains keep their own copies, and each layout makes some more. For a structure of 511 MiB, the
+compiler therefore needs 2.7 GB of memory. An application that embeds the compiler can have less.
+
+This patch adds the frontend option `-type-size-limit`. The compiler then reports an error for an array,
+a struct, a tuple, an enum, or an instance of a class with this number of bytes or more. Without the
+option, only the limits of TypeSizeLimits.patch hold.
+
+Origin: written for this repository. It applies to the result of TypeSizeLimits.patch.
+
+--- a/include/swift/AST/DiagnosticsIRGen.def
++++ b/include/swift/AST/DiagnosticsIRGen.def
+@@ -82,6 +82,11 @@ ERROR(spare_bits_type_too_large,none,
+       "of a fixed-layout value must be less than 512 MiB",
+       (bool, Type))
+ 
++ERROR(type_size_limit_reached,none,
++      "type %select{|%1 }0is too large to be represented; the size in bytes "
++      "of a fixed-layout type must be less than %2",
++      (bool, Type, StringRef))
++
+ NOTE(layout_strings_blocked,none,
+      "Layout string value witnesses have been disabled for module '%0' "
+      "through block list entry", (StringRef))
+--- a/include/swift/AST/IRGenOptions.h
++++ b/include/swift/AST/IRGenOptions.h
+@@ -381,6 +381,10 @@ public:
+   /// (includes alloc_stack allocations).
+   unsigned StackPromotionSizeLimit = 1024;
+ 
++  /// The number of bytes that a type with a fixed layout must stay below, or 0
++  /// if there is no limit apart from the ones of the layout itself.
++  uint64_t TypeSizeLimit = 0;
++
+   /// Emit code to verify that static and runtime type layout are consistent for
+   /// the given type names.
+   SmallVector<StringRef, 1> VerifyTypeLayoutNames;
+--- a/include/swift/Option/FrontendOptions.td
++++ b/include/swift/Option/FrontendOptions.td
+@@ -728,6 +728,10 @@ def stack_promotion_limit : Separate<["-"], "stack-promotion-limit">,
+   HelpText<"Limit the size of stack promoted objects to the provided number "
+            "of bytes.">;
+ 
++def type_size_limit : Separate<["-"], "type-size-limit">,
++  HelpText<"Report an error for a type with a fixed layout that has the "
++           "provided number of bytes or more.">;
++
+ def dump_clang_diagnostics : Flag<["-"], "dump-clang-diagnostics">,
+   HelpText<"Dump Clang diagnostics to stderr">;
+ 
+--- a/lib/Frontend/CompilerInvocation.cpp
++++ b/lib/Frontend/CompilerInvocation.cpp
+@@ -3759,6 +3759,13 @@ static bool ParseIRGenArgs(IRGenOptions &Opts, ArgList &Args,
+     }
+     Opts.StackPromotionSizeLimit = limit;
+   }
++  if (const Arg *A = Args.getLastArg(OPT_type_size_limit)) {
++    if (StringRef(A->getValue()).getAsInteger(10, Opts.TypeSizeLimit)) {
++      Diags.diagnose(SourceLoc(), diag::error_invalid_arg_value,
++                     A->getAsString(Args), A->getValue());
++      return true;
++    }
++  }
+ 
+   if (Args.hasArg(OPT_trap_function))
+     Opts.TrapFuncName = Args.getLastArgValue(OPT_trap_function).str();
+--- a/lib/IRGen/GenArray.cpp
++++ b/lib/IRGen/GenArray.cpp
+@@ -742,6 +742,8 @@ TypeConverter::convertBuiltinFixedArrayType(BuiltinFixedArrayType *T) {
+   // SaturatingMultiply clamps to UINT64_MAX on overflow, so an overflowing
+   // product is still caught by the bound check below.
+   uint64_t totalSize = llvm::SaturatingMultiply(*fixedSize, stride);
++  if (IGM.diagnoseTypeSizeLimit(SourceLoc(), CanType(T), totalSize))
++    return &getEmptyTypeInfo();
+   if (totalSize > std::numeric_limits<uint32_t>::max() / 8) {
+     IGM.Context.Diags.diagnose(SourceLoc(), diag::spare_bits_type_too_large,
+                                true, CanType(T));
+--- a/lib/IRGen/GenClass.cpp
++++ b/lib/IRGen/GenClass.cpp
+@@ -503,7 +503,10 @@ ClassLayout ClassTypeInfo::generateLayout(IRGenModule &IGM, SILType classType,
+   // The class instance size is recorded in a 32-bit metadata field, so a class
+   // whose instance size does not fit in 32 bits cannot be represented. Reject
+   // it instead of silently truncating the recorded size.
+-  if (builder.getSize().getValue() > std::numeric_limits<uint32_t>::max()) {
++  uint64_t instanceSize = builder.getSize().getValue();
++  if (!IGM.diagnoseTypeSizeLimit(SourceLoc(), classType.getASTType(),
++                                 instanceSize) &&
++      instanceSize > std::numeric_limits<uint32_t>::max()) {
+     IGM.Context.Diags.diagnose(SourceLoc(), diag::fixed_type_too_large,
+                                classType.getASTType());
+   }
+--- a/lib/IRGen/GenEnum.cpp
++++ b/lib/IRGen/GenEnum.cpp
+@@ -7058,6 +7058,13 @@ TypeInfo *SinglePayloadEnumImplStrategy::completeFixedLayout(
+     ExtraTagBitCount = llvm::Log2_32(NumExtraTagValues-1) + 1;
+   }
+ 
++  if (TC.IGM.diagnoseTypeSizeLimit(theEnum->getLoc(), Type.getASTType(),
++                                   payloadTI.getFixedSize().getValue() +
++                                       (ExtraTagBitCount + 7) / 8)) {
++    TIK = Opaque;
++    return completeDynamicLayout(TC, Type, theEnum, enumTy);
++  }
++
+   // A spare bit mask is an APInt, whose width in bits must fit in 32 bits.
+   // Reject an enum whose mask would not fit, and lay it out dynamically so
+   // that IRGen can continue far enough to finish diagnosing.
+@@ -7244,6 +7251,14 @@ MultiPayloadEnumImplStrategy::completeFixedLayout(TypeConverter &TC,
+   NumExtraTagValues =
+       (commonSpareBitCount < 32) ? numTags >> commonSpareBitCount : 0;
+ 
++  if (TC.IGM.diagnoseTypeSizeLimit(theEnum->getLoc(), Type.getASTType(),
++                                   PayloadSize + (ExtraTagBitCount + 7) / 8)) {
++    TIK = Opaque;
++    AllowFixedLayoutOptimizations = false;
++    CommonSpareBits = {};
++    return completeDynamicLayout(TC, Type, theEnum, enumTy);
++  }
++
+   // A spare bit mask is an APInt, whose width in bits must fit in 32 bits.
+   // Reject an enum whose mask would not fit, and lay it out dynamically so
+   // that IRGen can continue far enough to finish diagnosing.
+--- a/lib/IRGen/IRGenModule.cpp
++++ b/lib/IRGen/IRGenModule.cpp
+@@ -47,6 +47,7 @@
+ #include "clang/Lex/PreprocessorOptions.h"
+ #include "llvm/ADT/ArrayRef.h"
+ #include "llvm/ADT/PointerUnion.h"
++#include "llvm/ADT/SmallString.h"
+ #include "llvm/Frontend/Debug/Options.h"
+ #include "llvm/IR/Attributes.h"
+ #include "llvm/IR/Constants.h"
+@@ -2190,6 +2191,29 @@ void IRGenModule::error(SourceLoc loc, const Twine &message) {
+                          message.toStringRef(buffer));
+ }
+ 
++bool IRGenModule::reachesTypeSizeLimit(uint64_t size) const {
++  uint64_t limit = getOptions().TypeSizeLimit;
++  return limit != 0 && size >= limit;
++}
++
++bool IRGenModule::diagnoseTypeSizeLimit(SourceLoc loc,
++                                        std::optional<CanType> type,
++                                        uint64_t size) {
++  if (!reachesTypeSizeLimit(size))
++    return false;
++  uint64_t limit = getOptions().TypeSizeLimit;
++  constexpr uint64_t mebibyte = 1 << 20;
++  SmallString<32> text;
++  llvm::raw_svector_ostream stream(text);
++  if (limit % mebibyte == 0)
++    stream << limit / mebibyte << " MiB";
++  else
++    stream << limit << " bytes";
++  Context.Diags.diagnose(loc, diag::type_size_limit_reached, type.has_value(),
++                         type ? *type : CanType(), stream.str());
++  return true;
++}
++
+ // In embedded swift features are available independent of deployment and
+ // runtime targets because the runtime library is always statically linked
+ // to the program.
+--- a/lib/IRGen/IRGenModule.h
++++ b/lib/IRGen/IRGenModule.h
+@@ -1038,6 +1038,17 @@ public:
+   void fatal_unimplemented(SourceLoc, StringRef Message);
+   void error(SourceLoc loc, const Twine &message);
+ 
++  /// Whether a type with a fixed layout reaches the limit of -type-size-limit.
++  bool reachesTypeSizeLimit(uint64_t size) const;
++
++  /// Report an error if a type with a fixed layout reaches the limit of
++  /// -type-size-limit.
++  ///
++  /// \param type The type, or std::nullopt if it has no name.
++  /// \returns true if the type reaches the limit.
++  bool diagnoseTypeSizeLimit(SourceLoc loc, std::optional<CanType> type,
++                             uint64_t size);
++
+   bool shouldPrespecializeGenericMetadata();
+   
+   bool canMakeStaticObjectReadOnly(SILType objectType);
+--- a/lib/IRGen/StructLayout.cpp
++++ b/lib/IRGen/StructLayout.cpp
+@@ -269,6 +269,12 @@ StructLayout::StructLayout(IRGenModule &IGM, std::optional<CanType> type,
+     Ty = (typeToFill ? typeToFill : IGM.OpaqueTy);
+   };
+ 
++  // The limit does not cover boxes and closure contexts, because the compiler
++  // creates them.
++  if (IsFixedLayout && !requiresHeapHeader(layoutKind) &&
++      IGM.diagnoseTypeSizeLimit(SourceLoc(), type, MinimumSize.getValue()))
++    fallBackToNonFixedLayout();
++
+   // A fixed-layout type's storage size is recorded in a 32-bit field, so a
+   // type whose size does not fit in 32 bits cannot be represented. Reject it
+   // and fall back to a non-fixed layout so we never build a fixed-size type
+@@ -570,8 +576,11 @@ void StructLayoutBuilder::addElementAtFixedOffset(ElementLayout &elt) {
+                     CurSize, StructFields.size());
+   StructFields.push_back(elt.getType().getStorageType());
+   
+-  // Carry over the spare bits from the element.
+-  CurSpareBits.push_back(eltTI.getSpareBits());
++  // Carry over the spare bits from the element. They need as much memory as the
++  // element, so an aggregate that reaches the size limit does not keep them.
++  Size newSize = CurSize + eltTI.getFixedSize();
++  if (!IGM.reachesTypeSizeLimit(newSize.getValue()))
++    CurSpareBits.push_back(eltTI.getSpareBits());
+ }
+ 
+ /// Add an element at a non-fixed offset to the aggregate.

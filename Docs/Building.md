@@ -291,6 +291,25 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" -DTOOLCHAIN_TEST_FIXTURE=Missin
   -P Tests/CMakeTests/MarkedErrors.cmake
 ```
 
+## Type size check
+
+This check compiles `Tests/DiagnosticTests/TypeSizes.swift` with the packaged simulator compiler, once
+for each condition in the file. Each condition declares one type. The compiler must report the error
+that the comment of the type names, and it must accept the types without a comment. A compiler without
+`TypeSizeLimits.patch` ends the process at three of the types, and it reports no error for the others.
+Some conditions pass `-type-size-limit`. A compiler without `TypeSizeLimitOption.patch` rejects it.
+The check needs almost 6 GB of memory. It uses the inputs of the result builder check, and the same
+configuration registers it with CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/type-size-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/TypeSizes.cmake
+```
+
 ## Completion row check
 
 This check completes in `Tests/CompletionTests/Rows.swift` with the packaged simulator compiler. It
