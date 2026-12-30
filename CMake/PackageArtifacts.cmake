@@ -83,6 +83,9 @@ foreach(name IN LISTS names)
   set(slice_index 0)
   foreach(slice ios-arm64 ios-arm64-simulator)
     set(framework "${TOOLCHAIN_ARTIFACT_OUTPUT}/Frameworks/${slice}/${name}.framework")
+    # The names must leave the library before it is stripped.
+    toolchain_copy_native_symbols("${framework}/${name}"
+      "${TOOLCHAIN_ARTIFACT_OUTPUT}/LibrarySymbols/${slice}/${name}.framework.dSYM")
     toolchain_strip_native_symbols("${framework}/${name}")
     toolchain_verify_native_profile("${framework}/${name}")
     if(name STREQUAL "SwiftCompilerBridge")
@@ -126,6 +129,12 @@ foreach(name IN LISTS names)
   string(APPEND package_targets "        .binaryTarget(name: \"${name}\", path: \"XCFrameworks/${name}.xcframework\"),\n")
   string(APPEND product_targets "\"${name}\", ")
 endforeach()
+set(symbols_archive "${TOOLCHAIN_ARTIFACT_OUTPUT}/Archives/LibrarySymbols.zip")
+toolchain_write_archive("${TOOLCHAIN_ARTIFACT_OUTPUT}/LibrarySymbols" "${symbols_archive}"
+  "${archive_time}")
+file(SHA256 "${symbols_archive}" symbols_checksum)
+file(SIZE "${symbols_archive}" symbols_bytes)
+set(symbols_record "{\"archive\":\"LibrarySymbols.zip\",\"checksum\":\"${symbols_checksum}\",\"archiveBytes\":${symbols_bytes}}")
 execute_process(COMMAND git -C "${TOOLCHAIN_REPOSITORY_ROOT}" rev-parse HEAD
   OUTPUT_VARIABLE producer_revision OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND git -C "${TOOLCHAIN_REPOSITORY_ROOT}" status --porcelain --untracked-files=normal
@@ -183,6 +192,7 @@ file(WRITE "${TOOLCHAIN_ARTIFACT_OUTPUT}/ArtifactManifest.json"
   "  \"nativeCompiler\": \"${device_compiler}\",\n"
   "  \"guestBuiltins\": ${guest_builtins_record},\n"
   "  \"guestFoundation\": ${guest_foundation_record},\n"
+  "  \"librarySymbols\": ${symbols_record},\n"
   "  \"macroBuildSupport\": ${macro_sdk_record},\n  \"inputs\": ${TOOLCHAIN_INPUTS},\n  \"artifacts\": ${artifacts}\n}\n")
 file(WRITE "${TOOLCHAIN_ARTIFACT_OUTPUT}/Package.swift"
   "// swift-tools-version: 6.3\nimport PackageDescription\n\n"

@@ -113,6 +113,25 @@ XCFramework identifier, native compiler triple, executable checksum, and executa
 metadata remains readable for existing device-only releases. The toolchain input lock and notice
 index have independent schemas.
 
+## Read a crash report
+
+A crash report of an application gives only addresses for the frameworks. The dSYMs of the same
+release turn them into the names of functions. They have no source lines, because the libraries are
+built without debug information.
+
+Find the framework in the section `Binary Images` of the report. Its line has the address where the
+framework was loaded and its UUID. Compare the UUID, and then pass both addresses to `atos`:
+
+```sh
+symbols=LibrarySymbols/ios-arm64/SwiftCompilerBridge.framework.dSYM
+xcrun dwarfdump --uuid "$symbols"
+xcrun atos -arch arm64 -o "$symbols/Contents/Resources/DWARF/SwiftCompilerBridge" \
+  -l LOAD_ADDRESS ADDRESS
+```
+
+An application can also copy the dSYMs of `ios-arm64` into the folder `dSYMs` of its Xcode archive.
+Xcode then resolves the names in its own crash reports.
+
 ## Guest builtins
 
 Swift's WASM SDK build configures the compiler-rt builtins without a CMake build type, so the SDK's
@@ -176,10 +195,14 @@ with. Versions 4 and 5 add arguments and no entry point.
 The linker removes code that none of them can reach. Packaging and verification fail if the library
 exports other functions than the list. To verify a release from before the list, check out its tag.
 
-Packaging removes local symbol-table entries from staged framework copies with `strip -x`.
-It checks that exported and imported global symbol names remain identical and that each binary's
-size does not increase before replacing the staged file. Archive and executable checksums describe
-the resulting binaries. Applications sign their embedded frameworks after packaging.
+Packaging removes the symbols that the dynamic loader does not read from staged framework copies
+with `strip -rSTx`. It checks that the exports, the imports, and the UUID remain identical and that
+each binary's size does not increase before replacing the staged file. Archive and executable
+checksums describe the resulting binaries. Applications sign their embedded frameworks after
+packaging.
+
+`LibrarySymbols.zip` holds the removed names as one dSYM for each framework and slice. The manifest
+records the archive as `librarySymbols`. Earlier releases omit the record.
 
 Every file in an archive has the time of the producer commit, and `Info.plist` lists the device slice
 first. Packaging the same binaries again from the same commit gives the same archive checksums.
