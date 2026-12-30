@@ -105,6 +105,24 @@ if(BUILD_TESTING)
       "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/repeatable-archive-tests"
       -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/RepeatableArchives.cmake")
     set_tests_properties(RepeatableArchives PROPERTIES TIMEOUT 20)
+    # The fixture defines every listed function and one more, which only the list can hide.
+    include("${CMAKE_SOURCE_DIR}/CMake/BridgeExports.cmake")
+    toolchain_bridge_exports(bridge_functions)
+    set(bridge_fixture "int unlisted_function(void) { return 0; }\n")
+    foreach(symbol IN LISTS bridge_functions)
+      string(SUBSTRING "${symbol}" 1 -1 function)
+      string(APPEND bridge_fixture "int ${function}(void) { return 0; }\n")
+    endforeach()
+    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/BridgeExports.c"
+      CONTENT "${bridge_fixture}" @ONLY)
+    foreach(target ListedExportsFixture UnlistedExportsFixture)
+      add_library(${target} SHARED "${CMAKE_CURRENT_BINARY_DIR}/BridgeExports.c")
+    endforeach()
+    target_link_options(ListedExportsFixture PRIVATE
+      "LINKER:-exported_symbols_list,${TOOLCHAIN_BRIDGE_EXPORTS_FILE}")
+    set(bridge_export_arguments
+      "-DTOOLCHAIN_TEST_LISTED_LIBRARY=$<TARGET_FILE:ListedExportsFixture>"
+      "-DTOOLCHAIN_TEST_UNLISTED_LIBRARY=$<TARGET_FILE:UnlistedExportsFixture>")
     file(GLOB_RECURSE native_sources CONFIGURE_DEPENDS
       "${CMAKE_SOURCE_DIR}/Sources/CompilerBridge/*.cpp"
       "${CMAKE_SOURCE_DIR}/Sources/CompilerBridge/*.h"
@@ -129,6 +147,10 @@ if(BUILD_TESTING)
   add_test(NAME SwiftReleaseIdentity
     COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
       -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/SwiftRelease.cmake")
+  add_test(NAME BridgeExports
+    COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+      ${bridge_export_arguments}
+      -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/BridgeExports.cmake")
   add_test(NAME UpstreamPatchContexts
     COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
       -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/PatchContexts.cmake")
