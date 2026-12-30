@@ -112,6 +112,12 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// Compilers without this patch report "failed to produce diagnostic for expression" for some
     /// of these errors. Consumers that show the compiler's errors to a user can require it.
     package let missingMemberErrorsPatchSHA256: String?
+    /// The identity of the limits for the sizes of types, absent from releases before the patch.
+    ///
+    /// Compilers without this patch report no error for a type whose size they cannot represent.
+    /// The code is then wrong, or the compiler ends the process. Consumers that compile code of
+    /// other people can require it.
+    package let typeSizeLimitsPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -271,6 +277,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let missingMemberErrorsPatchSHA256 {
             try CompilerArtifact.validateChecksum(missingMemberErrorsPatchSHA256)
+        }
+        if let typeSizeLimitsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(typeSizeLimitsPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)

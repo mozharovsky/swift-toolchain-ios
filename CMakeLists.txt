@@ -225,6 +225,13 @@ if(BUILD_TESTING)
           "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
           -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/MarkedErrors.cmake")
     endforeach()
+    add_test(NAME TypeSizes
+      COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+        "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/type-size-tests"
+        "-DTOOLCHAIN_TEST_FRAMEWORKS=${TOOLCHAIN_TEST_FRAMEWORKS}"
+        "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
+        "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
+        -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/TypeSizes.cmake")
     add_test(NAME IndirectArguments
       COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
         "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/indirect-argument-tests"
@@ -241,7 +248,8 @@ if(BUILD_TESTING)
         -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/InlinedCallFiles.cmake")
     set_tests_properties(Arm64Objects AnnotationLocations ObjectiveCMethods
       ObjectiveCAsyncMethods ObjectiveCGenericCasts ResultBuilderClosures IndirectArguments
-      InlinedCallFiles WeakMembers MissingMembers CompletionRows PROPERTIES TIMEOUT 300)
+      InlinedCallFiles WeakMembers MissingMembers TypeSizes CompletionRows
+      PROPERTIES TIMEOUT 300)
     if(TOOLCHAIN_TEST_WASM_SDK)
       add_test(NAME ExistentialMetatypeCasts
         COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"

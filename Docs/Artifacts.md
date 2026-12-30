@@ -235,6 +235,10 @@ The manifest records `missingMemberErrorsPatchSHA256` for the type checker fix i
 `MissingMemberErrors.patch`. Manifests from earlier releases omit it. Their compilers report "failed
 to produce diagnostic for expression" for some uses of a missing member.
 
+The manifest records `typeSizeLimitsPatchSHA256` for the errors of `TypeSizeLimits.patch`. Manifests
+from earlier releases omit it. Their compilers report no error for a value of 512 MiB or more, or for
+a class with an instance of 4 GiB or more.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts

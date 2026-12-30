@@ -368,6 +368,29 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Lets `verify-artifact-manifest` read releases that predate the patch for the sizes of types,
+    /// without claiming the limits.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyTypeSizeLimitsPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "typeSizeLimitsPatchSHA256")
+        }
+        #expect(manifest.typeSizeLimitsPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Makes `verify-artifact-manifest` reject an identity of this patch that is not a complete
+    /// SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidTypeSizeLimitsPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["typeSizeLimitsPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -586,6 +609,7 @@ struct ArtifactManifestTests {
         )
         #expect(restored.completionResultsPatchSHA256 == original.completionResultsPatchSHA256)
         #expect(restored.missingMemberErrorsPatchSHA256 == original.missingMemberErrorsPatchSHA256)
+        #expect(restored.typeSizeLimitsPatchSHA256 == original.typeSizeLimitsPatchSHA256)
     }
 
     /// Development inputs must not select another archive or omit its transfer and integrity
@@ -882,6 +906,7 @@ struct ArtifactManifestTests {
             referenceStorageComparisonPatchSHA256: String(repeating: "9", count: 64),
             completionResultsPatchSHA256: String(repeating: "0", count: 64),
             missingMemberErrorsPatchSHA256: String(repeating: "b", count: 64),
+            typeSizeLimitsPatchSHA256: String(repeating: "c", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),

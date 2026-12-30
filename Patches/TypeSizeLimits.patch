@@ -1,0 +1,343 @@
+Swift records the size of a value and of a class instance in 32 bits, and the compiler computes with
+one bit for each bit of a value. If a type is larger, the compiler cuts the numbers and writes wrong
+code, or it ends. This patch makes it report an error instead. A value needs less than 512 MiB, and
+an instance of a class less than 4 GiB.
+
+Origin: two commits of swiftlang/swift, without their test file.
+- d3b4017de8b1fbc22949920f8aadb6943790dd87 by Dario Rexin <drexin@apple.com>,
+  swiftlang/swift#91858,
+  "[IRGen] diagnose fixed-layout types too large for the 32-bit size field"
+- b3d5d97b87227b6e324fe2d99f940a5abb1ab450 by Hiroshi Yamauchi
+  <56735936+hjyamauchi@users.noreply.github.com>, swiftlang/swift#93694,
+  "[IRGen] Reject value types whose spare bit masks can't be represented"
+The surrounding lines differ in FixedTypeInfo.h and in the includes of GenEnum.cpp. The added code is
+the same. Swift's main branch and release/6.5.x contain both commits. No 6.4 release up to 6.4.4
+contains them.
+
+--- a/include/swift/AST/DiagnosticsIRGen.def
++++ b/include/swift/AST/DiagnosticsIRGen.def
+@@ -67,6 +67,21 @@ ERROR(temporary_allocation_alignment_not_power_of_2,none,
+ ERROR(explosion_size_oveflow,none,
+       "explosion size too large", ())
+ 
++ERROR(fixed_type_too_large,none,
++      "type %0 is too large to be represented; the size in bytes of a "
++      "fixed-layout type must be less than 4 GiB",
++      (Type))
++
++ERROR(fixed_type_too_large_unnamed,none,
++      "type is too large to be represented; the size in bytes of a "
++      "fixed-layout type must be less than 4 GiB",
++      ())
++
++ERROR(spare_bits_type_too_large,none,
++      "type %select{|%1 }0is too large to be represented; the size in bytes "
++      "of a fixed-layout value must be less than 512 MiB",
++      (bool, Type))
++
+ NOTE(layout_strings_blocked,none,
+      "Layout string value witnesses have been disabled for module '%0' "
+      "through block list entry", (StringRef))
+--- a/lib/IRGen/FixedTypeInfo.h
++++ b/lib/IRGen/FixedTypeInfo.h
+@@ -23,6 +23,9 @@
+ #include "TypeInfo.h"
+ #include "swift/Basic/ClusteredBitVector.h"
+ #include "swift/SIL/SILType.h"
++#include "llvm/Support/ErrorHandling.h"
++
++#include <limits>
+ 
+ namespace llvm {
+   class ConstantInt;
+@@ -38,7 +41,20 @@ private:
+   /// The spare bit mask for this type. SpareBits[0] is the LSB of the first
+   /// byte. This may be empty if the type has no spare bits.
+   SpareBitVector SpareBits;
+-  
++
++  /// Store the given size into the 32-bit size bitfield, failing closed if it
++  /// does not fit. The size field is only 32 bits wide, so a larger size would
++  /// be silently truncated, producing a miscompile in which layouts and
++  /// allocations disagree. We enforce this in all build configurations rather
++  /// than relying on a debug-only assert.
++  void setFixedSize(Size size) {
++    if (size.getValue() > std::numeric_limits<uint32_t>::max()) {
++      llvm::report_fatal_error(
++          "fixed-layout type size exceeds 32-bit representable maximum");
++    }
++    Bits.FixedTypeInfo.Size = size.getValue();
++  }
++
+ protected:
+   FixedTypeInfo(llvm::Type *type, Size size,
+                 const SpareBitVector &spareBits,
+@@ -52,8 +68,7 @@ protected:
+         SpareBits(spareBits) {
+     assert(SpareBits.size() == size.getValueInBits());
+     assert(isFixedSize());
+-    Bits.FixedTypeInfo.Size = size.getValue();
+-    assert(Bits.FixedTypeInfo.Size == size.getValue() && "truncation");
++    setFixedSize(size);
+   }
+ 
+   FixedTypeInfo(llvm::Type *type, Size size,
+@@ -69,8 +84,7 @@ protected:
+     // SpareBits implementation is limited to 32bits.
+     assert(SpareBits.size() == (size.getValueInBits() & 0xFFFFFFFF));
+     assert(isFixedSize());
+-    Bits.FixedTypeInfo.Size = size.getValue();
+-    assert(Bits.FixedTypeInfo.Size == size.getValue() && "truncation");
++    setFixedSize(size);
+   }
+ 
+ public:
+@@ -112,8 +126,7 @@ public:
+   llvm::Constant *getStaticStride(IRGenModule &IGM) const override;
+ 
+   void completeFixed(Size size, Alignment alignment) {
+-    Bits.FixedTypeInfo.Size = size.getValue();
+-    assert(Bits.FixedTypeInfo.Size == size.getValue() && "truncation");
++    setFixedSize(size);
+     setStorageAlignment(alignment);
+   }
+ 
+--- a/lib/IRGen/GenArray.cpp
++++ b/lib/IRGen/GenArray.cpp
+@@ -19,6 +19,10 @@
+ #include "IRGenModule.h"
+ #include "LoadableTypeInfo.h"
+ #include "NonFixedTypeInfo.h"
++#include "swift/AST/DiagnosticsIRGen.h"
++#include "llvm/Support/MathExtras.h"
++
++#include <limits>
+ 
+ using namespace swift;
+ using namespace irgen;
+@@ -726,13 +730,31 @@ TypeConverter::convertBuiltinFixedArrayType(BuiltinFixedArrayType *T) {
+   if (!fixedSize.has_value() || !elementTI.isFixedSize()) {
+     return new NonFixedArrayTypeInfo(IGM.OpaqueTy, elementTI);
+   }
+-  
++
++  // A fixed-layout type's storage size is recorded in a 32-bit field, so a
++  // fixed-size array whose total byte size does not fit in 32 bits cannot be
++  // represented. In addition, the size in bits must fit for the type's spare
++  // bit mask or a truncated spare bit mask would be created in
++  // getArraySpareBits, called from the LoadableArrayTypeInfo/FixedArrayTypeInfo
++  // ctors below.
++  auto &fixedElementTI = cast<FixedTypeInfo>(elementTI);
++  uint64_t stride = fixedElementTI.getFixedStride().getValue();
++  // SaturatingMultiply clamps to UINT64_MAX on overflow, so an overflowing
++  // product is still caught by the bound check below.
++  uint64_t totalSize = llvm::SaturatingMultiply(*fixedSize, stride);
++  if (totalSize > std::numeric_limits<uint32_t>::max() / 8) {
++    IGM.Context.Diags.diagnose(SourceLoc(), diag::spare_bits_type_too_large,
++                               true, CanType(T));
++    // Fall back to an empty type info so that IRGen can continue far enough to
++    // finish diagnosing; the error prevents any object file from being emitted.
++    return &getEmptyTypeInfo();
++  }
++
+   if (*fixedSize <= BuiltinFixedArrayType::MaximumLoadableSize) {
+     if (auto *loadableTI = dyn_cast<LoadableTypeInfo>(&elementTI)) {
+       return new LoadableArrayTypeInfo(fixedSize.value(), *loadableTI);
+     }
+   }
+-  
+-  return new FixedArrayTypeInfo(fixedSize.value(),
+-                                *cast<FixedTypeInfo>(&elementTI));
++
++  return new FixedArrayTypeInfo(fixedSize.value(), fixedElementTI);
+ }
+--- a/lib/IRGen/GenClass.cpp
++++ b/lib/IRGen/GenClass.cpp
+@@ -21,6 +21,7 @@
+ #include "swift/AST/ASTContext.h"
+ #include "swift/AST/AttrKind.h"
+ #include "swift/AST/Decl.h"
++#include "swift/AST/DiagnosticsIRGen.h"
+ #include "swift/AST/IRGenOptions.h"
+ #include "swift/AST/Module.h"
+ #include "swift/AST/Pattern.h"
+@@ -47,6 +48,8 @@
+ #include "llvm/IR/GlobalVariable.h"
+ #include "llvm/Support/raw_ostream.h"
+ 
++#include <limits>
++
+ #include "Callee.h"
+ #include "ClassLayout.h"
+ #include "ClassTypeInfo.h"
+@@ -497,6 +500,14 @@ ClassLayout ClassTypeInfo::generateLayout(IRGenModule &IGM, SILType classType,
+ 
+   builder.setAsBodyOfStruct(classTy);
+ 
++  // The class instance size is recorded in a 32-bit metadata field, so a class
++  // whose instance size does not fit in 32 bits cannot be represented. Reject
++  // it instead of silently truncating the recorded size.
++  if (builder.getSize().getValue() > std::numeric_limits<uint32_t>::max()) {
++    IGM.Context.Diags.diagnose(SourceLoc(), diag::fixed_type_too_large,
++                               classType.getASTType());
++  }
++
+   return builder.getClassLayout(classTy);
+ }
+ 
+--- a/lib/IRGen/GenEnum.cpp
++++ b/lib/IRGen/GenEnum.cpp
+@@ -106,6 +106,7 @@
+ #include "swift/AST/Types.h"
+ #include "swift/AST/ConformanceLookup.h"
+ #include "swift/AST/Decl.h"
++#include "swift/AST/DiagnosticsIRGen.h"
+ #include "swift/AST/Expr.h"
+ #include "swift/AST/IRGenOptions.h"
+ #include "swift/AST/LazyResolver.h"
+@@ -7057,6 +7058,19 @@ TypeInfo *SinglePayloadEnumImplStrategy::completeFixedLayout(
+     ExtraTagBitCount = llvm::Log2_32(NumExtraTagValues-1) + 1;
+   }
+ 
++  // A spare bit mask is an APInt, whose width in bits must fit in 32 bits.
++  // Reject an enum whose mask would not fit, and lay it out dynamically so
++  // that IRGen can continue far enough to finish diagnosing.
++  if (!llvm::isUInt<32>(Size(payloadTI.getFixedSize().getValue() +
++                             (ExtraTagBitCount + 7) / 8)
++                            .getValueInBits())) {
++    TC.IGM.Context.Diags.diagnose(theEnum->getLoc(),
++                                  diag::spare_bits_type_too_large, true,
++                                  Type.getASTType());
++    TIK = Opaque;
++    return completeDynamicLayout(TC, Type, theEnum, enumTy);
++  }
++
+   // Create the body type.
+   setTaggedEnumBody(TC.IGM, enumTy,
+                     payloadTI.getFixedSize().getValueInBits(),
+@@ -7230,6 +7244,20 @@ MultiPayloadEnumImplStrategy::completeFixedLayout(TypeConverter &TC,
+   NumExtraTagValues =
+       (commonSpareBitCount < 32) ? numTags >> commonSpareBitCount : 0;
+ 
++  // A spare bit mask is an APInt, whose width in bits must fit in 32 bits.
++  // Reject an enum whose mask would not fit, and lay it out dynamically so
++  // that IRGen can continue far enough to finish diagnosing.
++  if (!llvm::isUInt<32>(
++          Size(PayloadSize + (ExtraTagBitCount + 7) / 8).getValueInBits())) {
++    TC.IGM.Context.Diags.diagnose(theEnum->getLoc(),
++                                  diag::spare_bits_type_too_large, true,
++                                  Type.getASTType());
++    TIK = Opaque;
++    AllowFixedLayoutOptimizations = false;
++    CommonSpareBits = {};
++    return completeDynamicLayout(TC, Type, theEnum, enumTy);
++  }
++
+   // Create the type. We need enough bits to store the largest payload plus
+   // extra tag bits we need.
+   setTaggedEnumBody(TC.IGM, enumTy,
+--- a/lib/IRGen/StructLayout.cpp
++++ b/lib/IRGen/StructLayout.cpp
+@@ -30,6 +30,8 @@
+ #include "StructLayout.h"
+ #include "TypeInfo.h"
+ 
++#include <limits>
++
+ using namespace swift;
+ using namespace irgen;
+ 
+@@ -79,6 +81,8 @@ StructLayout::StructLayout(IRGenModule &IGM, std::optional<CanType> type,
+     bitwiseTakable = IsNotBitwiseTakable;
+   }
+ 
++  bool spareBitsFit = true;
++
+   // Handle a raw layout specification on a struct.
+   RawLayoutAttr *rawLayout = nullptr;
+   if (decl) {
+@@ -221,7 +225,15 @@ StructLayout::StructLayout(IRGenModule &IGM, std::optional<CanType> type,
+       MinimumAlign = builder.getAlignment();
+       MinimumSize = builder.getSize();
+       headerSize = builder.getHeaderSize();
+-      SpareBits = builder.getSpareBits();
++      // A spare bit mask is an APInt, whose width in bits must fit in 32 bits.
++      // Skip building a mask that would not fit. A heap object (a box or
++      // closure context) is referenced by pointer, so it never uses its spare
++      // bits. A value type (structs, tuples) whose mask does not fit is
++      // rejected below.
++      spareBitsFit =
++          builder.getSpareBitsSize() <= std::numeric_limits<uint32_t>::max();
++      if (spareBitsFit)
++        SpareBits = builder.getSpareBits();
+       IsFixedLayout = builder.isFixedLayout();
+       IsLoadable = builder.isLoadable();
+       IsKnownBitwiseTakable = bitwiseTakable & builder.isBitwiseTakable();
+@@ -245,6 +257,40 @@ StructLayout::StructLayout(IRGenModule &IGM, std::optional<CanType> type,
+ 
+     applyLayoutAttributes(IGM, decl, IsFixedLayout, MinimumAlign);
+   }
++
++  // Fall back to a non-fixed layout for a type that cannot be represented, so
++  // we never build a fixed-size type info for it.
++  auto fallBackToNonFixedLayout = [&] {
++    IsFixedLayout = false;
++    IsLoadable = false;
++    IsKnownAlwaysFixedSize = IsNotFixedSize;
++    MinimumSize = Size(0);
++    SpareBits.clear();
++    Ty = (typeToFill ? typeToFill : IGM.OpaqueTy);
++  };
++
++  // A fixed-layout type's storage size is recorded in a 32-bit field, so a
++  // type whose size does not fit in 32 bits cannot be represented. Reject it
++  // and fall back to a non-fixed layout so we never build a fixed-size type
++  // info with a truncated size.
++  if (IsFixedLayout &&
++      MinimumSize.getValue() > std::numeric_limits<uint32_t>::max()) {
++    if (type)
++      IGM.Context.Diags.diagnose(SourceLoc(), diag::fixed_type_too_large,
++                                 *type);
++    else
++      IGM.Context.Diags.diagnose(SourceLoc(),
++                                 diag::fixed_type_too_large_unnamed);
++    fallBackToNonFixedLayout();
++  }
++
++  // A value type's spare bit mask must fit as well (see above).
++  bool isHeapObject = requiresHeapHeader(layoutKind);
++  if (IsFixedLayout && !spareBitsFit && !isHeapObject) {
++    IGM.Context.Diags.diagnose(SourceLoc(), diag::spare_bits_type_too_large,
++                               type.has_value(), type ? *type : CanType());
++    fallBackToNonFixedLayout();
++  }
+ }
+ 
+ void irgen::applyLayoutAttributes(IRGenModule &IGM,
+@@ -566,6 +612,14 @@ void StructLayoutBuilder::setAsBodyOfStruct(llvm::StructType *type) const {
+          && "LLVM size of fixed struct type does not match StructLayout size");
+ }
+ 
++/// Return the size in bits of the mask that getSpareBits would build.
++uint64_t StructLayoutBuilder::getSpareBitsSize() const {
++  uint64_t size = 0;
++  for (const auto &v : CurSpareBits)
++    size += v.size();
++  return size;
++}
++
+ /// Return the spare bit mask of the structure built so far.
+ SpareBitVector StructLayoutBuilder::getSpareBits() const {
+   auto spareBits = BitPatternBuilder(IGM.Triple.isLittleEndian());
+--- a/lib/IRGen/StructLayout.h
++++ b/lib/IRGen/StructLayout.h
+@@ -365,6 +365,9 @@ public:
+   /// Return the spare bit mask of the structure built so far.
+   SpareBitVector getSpareBits() const;
+ 
++  /// Return the size in bits of the mask that getSpareBits would build.
++  uint64_t getSpareBitsSize() const;
++
+   /// Build the current elements as a new anonymous struct type.
+   llvm::StructType *getAsAnonStruct() const;
+ 
