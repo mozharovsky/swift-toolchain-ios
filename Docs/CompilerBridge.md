@@ -177,8 +177,12 @@ or unavailable, and `@diagnose` in the source can turn it off or make it an erro
 If you pass `-always-warn-deprecated-prefix` with a text, the compiler warns at each use of a
 declaration whose deprecation message starts with this text. The place of the use and `@diagnose` do
 not change that. The option also covers a deprecated extension with its members and conformances, and a
-deprecated default implementation that a type uses for a requirement. If a declaration has several
-deprecations, the compiler reports the one with the text. Other deprecations keep the rules of Swift.
+deprecated default implementation that a type uses for a requirement. Other deprecations keep the
+rules of Swift.
+
+If a declaration has several deprecations, the compiler reports the one with the text. A deprecation
+counts if the deployment target has the version that it names. With `-warn-soft-deprecated`, a
+deprecation in a later version counts too.
 
 The compiler reports only uses that it checks. It reports nothing in these places.
 

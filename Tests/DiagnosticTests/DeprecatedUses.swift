@@ -19,6 +19,25 @@ func closedWait() {}
 @available(*, deprecated, message: "other: first")
 func closedTwice() {}
 
+/// The function whose closed deprecation names a version. The other one has none.
+@available(*, deprecated, message: "other: always")
+@available(iOS, deprecated: 17, message: "closed: version")
+func closedVersion() {}
+
+/// The function with two deprecations for one platform.
+@available(iOS, deprecated: 16, message: "other: iOS 16")
+@available(iOS, deprecated: 17, message: "closed: platform")
+func closedPlatform() {}
+
+/// The function that a later version deprecates. The compiler reports it only with
+/// `-warn-soft-deprecated`.
+@available(iOS, deprecated: 100, message: "closed: later")
+func closedLater() {}
+
+/// The function that only another platform deprecates.
+@available(macOS, deprecated: 10, message: "closed: another platform")
+func openFunction() {}
+
 /// The type of the check.
 @available(*, deprecated, message: "closed: type")
 struct ClosedShelf {}
@@ -108,7 +127,7 @@ extension Shelf: Named {}
 
 /// The protocol whose requirement has a closed default implementation.
 protocol Reader {
-    /// The requirement that `Adopter` does not implement.
+    /// The requirement that no type here implements.
     func open()
 }
 
@@ -117,6 +136,33 @@ extension Reader {
     /// The default implementation of the check.
     @available(*, deprecated, message: "closed: default implementation")
     func open() {}
+}
+
+/// The protocol whose requirement has a deprecation of its own.
+protocol Writer {
+    /// The requirement with an ordinary deprecation.
+    @available(*, deprecated, message: "old: requirement")
+    func save()
+}
+
+/// The extension with the default implementation of a deprecated requirement.
+extension Writer {
+    /// The default implementation of the check.
+    @available(*, deprecated, message: "closed: deprecated requirement")
+    func save() {}
+}
+
+/// The protocol whose default implementation is in a closed extension.
+protocol Binder {
+    /// The requirement that no type here implements.
+    func bind()
+}
+
+/// The closed extension with the default implementation.
+@available(*, deprecated, message: "closed: extension of a protocol")
+extension Binder {
+    /// The default implementation without a deprecation of its own.
+    func bind() {}
 }
 
 // MARK: Ordinary deprecations
@@ -129,6 +175,19 @@ func oldFunction() -> Int { 1 }
 @available(*, deprecated, message: "old: type")
 struct OldShelf {}
 
+/// The protocol whose default implementation has an ordinary deprecation.
+protocol OldReader {
+    /// The requirement that no type here implements.
+    func close()
+}
+
+/// The extension with the default implementation.
+extension OldReader {
+    /// The default implementation with an ordinary deprecation.
+    @available(*, deprecated, message: "old: default implementation")
+    func close() {}
+}
+
 /// The function whose message has the text of the option, but not at its start.
 @available(*, deprecated, message: "old: use closed: function")
 func oldMessage() {}
@@ -138,24 +197,8 @@ func oldMessage() {}
 /// Takes a value with the closed conformance.
 func name(_: some Named) {}
 
-/// The type that uses the closed default implementation.
-#if DEPRECATED
-    @available(*, deprecated)
-#elseif UNAVAILABLE
-    @available(*, unavailable)
-#elseif OBSOLETED
-    @available(iOS, obsoleted: 17)
-#elseif IGNORED
-    @diagnose(DeprecatedDeclaration, as: ignored)
-#elseif WARNING
-    @diagnose(DeprecatedDeclaration, as: warning)
-#elseif ERROR
-    @diagnose(DeprecatedDeclaration, as: error)
-#endif
-struct Adopter: Reader {} // closed: default implementation
-
-/// The type with all other uses.
-#if DEPRECATED
+/// The type with the uses.
+#if DEPRECATED || SOFT
     @available(*, deprecated)
 #elseif UNAVAILABLE
     @available(*, unavailable)
@@ -169,6 +212,18 @@ struct Adopter: Reader {} // closed: default implementation
     @diagnose(DeprecatedDeclaration, as: error)
 #endif
 struct Uses: ClosedReader { // closed: protocol
+    /// The use of a closed default implementation.
+    struct ReaderAdopter: Reader {} // closed: default implementation
+
+    /// The use of a default implementation for a deprecated requirement.
+    struct WriterAdopter: Writer {} // closed: deprecated requirement
+
+    /// The use of a default implementation in a closed extension.
+    struct BinderAdopter: Binder {} // closed: extension of a protocol
+
+    /// The use of a default implementation with an ordinary deprecation.
+    struct OldAdopter: OldReader {}
+
     /// The use in an initial value.
     var start = closedFunction() // closed: function
 
@@ -185,6 +240,10 @@ struct Uses: ClosedReader { // closed: protocol
     func declarations() {
         print(closedFunction()) // closed: function
         closedTwice() // closed: second
+        closedVersion() // closed: version
+        closedPlatform() // closed: platform
+        closedLater() // closed: later
+        openFunction()
         print(closedImport()) // closed: import
         print(ClosedShelf.self) // closed: type
         print(ClosedNumber.self) // closed: alias

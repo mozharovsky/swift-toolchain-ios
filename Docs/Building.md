@@ -313,11 +313,16 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
 ## Deprecated use check
 
 This check compiles `Tests/DiagnosticTests/DeprecatedUses.swift` with the packaged simulator compiler,
-with and without `-always-warn-deprecated-prefix`. It compiles the file seven times each way. The uses
+with and without `-always-warn-deprecated-prefix`. It compiles the file eight times each way. The uses
 in the file are then in a type without an attribute, in a deprecated, an unavailable, and an obsoleted
-type, and in a type with `@diagnose` and each of its three behaviors. With the option, the compiler
-must report a warning at each marked line. All other diagnostics must be the same without it. A
-compiler without `AlwaysWarnDeprecated.patch` rejects the option. The check uses the inputs of the
+type, and in a type with `@diagnose` and each of its three behaviors. The last build adds
+`-warn-soft-deprecated` to the deprecated type.
+
+With the option, the compiler must report a warning at each marked line. All other diagnostics must be
+the same without it, with one exception. If a declaration has two deprecations, only the build without
+the option can report the other message.
+
+A compiler without `AlwaysWarnDeprecated.patch` rejects the option. The check uses the inputs of the
 result builder check, and the same configuration registers it with CTest.
 
 ```sh

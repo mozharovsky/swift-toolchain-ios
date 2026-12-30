@@ -1,7 +1,8 @@
 # The check runs the packaged simulator compiler in a booted iOS Simulator. The compiler builds
 # Tests/DiagnosticTests/DeprecatedUses.swift once for each condition in the file, with and without
 # -always-warn-deprecated-prefix. With the option, it must report one warning at each marked line. All
-# other diagnostics must be the same in both builds.
+# other diagnostics must be the same in both builds, with one exception. If a declaration has two
+# deprecations, only the build without the option can report the other message.
 foreach(input TOOLCHAIN_TEST_FRAMEWORKS TOOLCHAIN_TEST_SIMULATOR TOOLCHAIN_BOOTSTRAP_ROOT)
   if(NOT DEFINED ${input} OR "${${input}}" STREQUAL "")
     message(FATAL_ERROR "Set ${input} to run the check of deprecated uses.")
@@ -36,15 +37,20 @@ string(REPLACE "\n" " ;" lines "${source}")
 # Each warning is expected twice. The frontend prints it, and the tool prints the copy that the bridge
 # captured.
 set(expected "")
+set(expected_soft "")
 set(number 0)
 foreach(line IN LISTS lines)
   math(EXPR number "${number} + 1")
   if(line MATCHES "[^ ] // (${prefix}.*[^ ]) $")
     set(warning "${number}: warning: ${CMAKE_MATCH_1}")
-    list(APPEND expected "${warning}" "${warning}")
+    list(APPEND expected_soft "${warning}" "${warning}")
+    # The deployment target is earlier than the version of this deprecation.
+    if(NOT warning MATCHES ": ${prefix}later$")
+      list(APPEND expected "${warning}" "${warning}")
+    endif()
   endif()
 endforeach()
-list(LENGTH expected count)
+list(LENGTH expected_soft count)
 if(count EQUAL 0)
   message(FATAL_ERROR "The fixture has no marks.")
 endif()
@@ -80,19 +86,24 @@ function(compile name condition)
   set(${name}_others "${others}" PARENT_SCOPE)
 endfunction()
 
-foreach(condition PLAIN DEPRECATED UNAVAILABLE OBSOLETED IGNORED WARNING ERROR)
-  compile(without "${condition}")
-  compile(with "${condition}" -always-warn-deprecated-prefix "${prefix}")
+foreach(condition PLAIN DEPRECATED UNAVAILABLE OBSOLETED IGNORED WARNING ERROR SOFT)
+  set(options "")
+  if(condition STREQUAL "SOFT")
+    set(options -warn-soft-deprecated)
+    set(expected "${expected_soft}")
+  endif()
+  compile(without "${condition}" ${options})
+  compile(with "${condition}" ${options} -always-warn-deprecated-prefix "${prefix}")
   if(NOT with_closed STREQUAL expected)
     message(FATAL_ERROR "With ${condition}, the compiler reported \"${with_closed}\" instead of \
 \"${expected}\".")
   endif()
-  # The option replaces the other message of the function with two deprecations.
-  list(FILTER without_others EXCLUDE REGEX ": other: first ")
+  # The option replaces the other message of a declaration with two deprecations.
+  list(FILTER without_others EXCLUDE REGEX ": other: ")
   if(NOT with_others STREQUAL without_others)
     message(FATAL_ERROR "With ${condition}, the option changed other diagnostics from \
 \"${without_others}\" to \"${with_others}\".")
   endif()
 endforeach()
 math(EXPR count "${count} / 2")
-message(STATUS "The compiler warns at ${count} uses in each of the seven builds.")
+message(STATUS "The compiler warns at ${count} uses, one of them only with -warn-soft-deprecated.")

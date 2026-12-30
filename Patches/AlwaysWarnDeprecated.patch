@@ -105,20 +105,37 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
        Args.hasFlag(OPT_enable_nskeyedarchiver_diagnostics,
 --- a/lib/Sema/TypeCheckAvailability.cpp
 +++ b/lib/Sema/TypeCheckAvailability.cpp
-@@ -1139,10 +1139,34 @@ static bool diagnosePotentialUnavailability(
+@@ -1139,10 +1139,51 @@ static bool diagnosePotentialUnavailability(
    return true;
  }
  
 +std::optional<SemanticAvailableAttr>
 +swift::getAlwaysWarnedDeprecation(const Decl *D) {
-+  StringRef Prefix = D->getASTContext().LangOpts.AlwaysWarnDeprecatedPrefix;
++  auto &Ctx = D->getASTContext();
++  StringRef Prefix = Ctx.LangOpts.AlwaysWarnDeprecatedPrefix;
 +  if (Prefix.empty())
 +    return std::nullopt;
 +
-+  auto Deprecated = D->getDeprecatedAttr();
++  // Decl::getDeprecatedAttr() returns one of several deprecations, and its
++  // message can be another one.
++  auto BestActive = D->getActiveAvailableAttrForCurrentPlatform();
 +  for (auto Attr : D->getSemanticAvailableAttrs(/*includeInactive=*/false)) {
-+    if (!Attr.isUnconditionallyDeprecated() && Attr != Deprecated)
++    // An attribute for a more specific platform replaces the others.
++    if (Attr.isPlatformSpecific() && BestActive &&
++        Attr.getPlatform() != BestActive->getPlatform())
 +      continue;
++
++    auto Deprecated = Attr.getDeprecatedRange(Ctx);
++    if (!Deprecated)
++      continue;
++
++    // -warn-soft-deprecated also counts a deprecation in a later version.
++    auto Deployment = Attr.getDomain().getDeploymentRange(Ctx);
++    if (!Attr.isUnconditionallyDeprecated() &&
++        !Ctx.LangOpts.WarnSoftDeprecated &&
++        !(Deployment && Deployment->isContainedIn(*Deprecated)))
++      continue;
++
 +    EncodedDiagnosticMessage EncodedMessage(Attr.getMessage());
 +    if (EncodedMessage.Message.starts_with(Prefix))
 +      return Attr;
@@ -140,7 +157,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
    if (auto Attr = D->getDeprecatedAttr())
      return Attr;
  
-@@ -1577,20 +1601,22 @@ static void diagnoseIfDeprecated(SourceRange ReferenceRange,
+@@ -1577,20 +1618,22 @@ static void diagnoseIfDeprecated(SourceRange ReferenceRange,
      return;
  
    auto Availability = Where.getAvailability();
@@ -166,7 +183,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
      if (Availability.getPlatformRange().isKnownUnreachable()) {
        // Suppress a deprecation warning if the availability checking machinery
        // thinks the reference program location will not execute on any
-@@ -1628,7 +1654,8 @@ static void diagnoseIfDeprecated(SourceRange ReferenceRange,
+@@ -1628,7 +1671,8 @@ static void diagnoseIfDeprecated(SourceRange ReferenceRange,
                    DeprecatedDecl, Attr->isPlatformSpecific(), Domain,
                    DeprecatedRange.hasMinimumVersion(), DeprecatedRange,
                    EncodedMessage.Message)
@@ -176,7 +193,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
    } else {
      unsigned rawReplaceKind = static_cast<unsigned>(
          replacementDeclKind.value_or(ReplacementDeclKind::None));
-@@ -1660,17 +1687,18 @@ static bool diagnoseIfDeprecated(SourceLoc loc,
+@@ -1660,17 +1704,18 @@ static bool diagnoseIfDeprecated(SourceLoc loc,
      return false;
  
    auto availability = where.getAvailability();
@@ -197,7 +214,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
      if (availability.getPlatformRange().isKnownUnreachable()) {
        // Suppress a deprecation warning if the availability checking machinery
        // thinks the reference program location will not execute on any
-@@ -1701,7 +1729,8 @@ static bool diagnoseIfDeprecated(SourceLoc loc,
+@@ -1701,7 +1746,8 @@ static bool diagnoseIfDeprecated(SourceLoc loc,
                  attr->isPlatformSpecific(), domain,
                  deprecatedRange.hasMinimumVersion(), deprecatedRange,
                  encodedMessage.Message)
@@ -207,7 +224,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
    return true;
  }
  
-@@ -3056,6 +3085,16 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
+@@ -3056,6 +3102,16 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
    if (isa<GenericTypeParamDecl>(D))
      return false;
  
@@ -224,7 +241,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
    if (R.isValid()) {
      if (TypeChecker::diagnoseInlinableDeclRefAccess(R.Start, D, Where))
        return true;
-@@ -3064,9 +3103,6 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
+@@ -3064,9 +3120,6 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
        return true;
    }
  
@@ -234,7 +251,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
    if (accessor) {
      // If the property/subscript is unconditionally unavailable, don't bother
      // with any of the rest of this.
-@@ -3098,7 +3134,7 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
+@@ -3098,7 +3151,7 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
        accessor && getDeprecated(accessor->getStorage());
  
    // Diagnose for deprecation
@@ -260,17 +277,25 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
  bool diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
 --- a/lib/Sema/TypeCheckProtocol.cpp
 +++ b/lib/Sema/TypeCheckProtocol.cpp
-@@ -2103,7 +2103,8 @@ RequirementCheck WitnessChecker::checkWitness(ValueDecl *requirement,
+@@ -2096,10 +2096,15 @@ RequirementCheck WitnessChecker::checkWitness(ValueDecl *requirement,
+     }
+   }
+ 
+-  // Warn about deprecated default implementations if the requirement is
+-  // not deprecated, and the conformance is not deprecated.
+   auto defaultImplKind =
+       getDefaultImplementationKind(match.Witness, requirement);
++  if (defaultImplKind != DefaultImplementationKind::None &&
++      defaultImplKind != DefaultImplementationKind::Opaque &&
++      getAlwaysWarnedDeprecation(match.Witness))
++    return RequirementCheck(CheckKind::DefaultWitnessDeprecated);
++
++  // Warn about deprecated default implementations if the requirement is
++  // not deprecated, and the conformance is not deprecated.
    if (defaultImplKind != DefaultImplementationKind::None &&
        match.Witness->isDeprecated() && !requirement->isDeprecated()) {
      auto conformanceContext = AvailabilityContext::forDeclSignature(DC->getInnermostDeclarationDeclContext());
--    if (!conformanceContext.isDeprecated()) {
-+    if (!conformanceContext.isDeprecated() ||
-+        getAlwaysWarnedDeprecation(match.Witness)) {
-       return RequirementCheck(CheckKind::DefaultWitnessDeprecated);
-     }
-   }
-@@ -4810,11 +4811,14 @@ ConformanceChecker::resolveWitnessViaLookup(ValueDecl *requirement) {
+@@ -4810,11 +4815,14 @@ ConformanceChecker::resolveWitnessViaLookup(ValueDecl *requirement) {
              auto &ctx = witness->getASTContext();
              auto &diags = ctx.Diags;
              SourceLoc diagLoc = getLocForDiagnosingWitness(conformance, witness);

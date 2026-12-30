@@ -217,6 +217,10 @@ whose deprecation message starts with the text of the option. Swift omits the wa
 or unavailable declaration and lets `@diagnose` turn it off. An application that shows its own error
 for such a message needs the warning in each case. Without the option, nothing changes.
 
+The compiler warns only at uses that Swift checks. For example, it reports no override and no pattern
+that matches an enum case. `-suppress-warnings` still removes the warning.
+[Deprecation warnings](../Docs/CompilerBridge.md#deprecation-warnings) lists all limits.
+
 The warning stays in the group `DeprecatedDeclaration`, so its text is the same as before. Swift has no
 such option. Keep the patch as long as an application passes it.
 
