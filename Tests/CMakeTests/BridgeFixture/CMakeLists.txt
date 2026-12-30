@@ -7,15 +7,6 @@ endif()
 set(TOOLCHAIN_BUILD_ROOT "${CMAKE_CURRENT_BINARY_DIR}/native")
 set(TOOLCHAIN_SOURCE_ROOT "${CMAKE_CURRENT_BINARY_DIR}/sources")
 include("${TOOLCHAIN_SOURCE_DIR}/CMake/Inputs.cmake")
-set(LLD_DIR "${TOOLCHAIN_BUILD_ROOT}/llvm-ios/lib/cmake/lld" CACHE PATH
-  "The configure-only fixture supplies target declarations without compiler libraries." FORCE)
-file(MAKE_DIRECTORY "${LLD_DIR}" "${TOOLCHAIN_SWIFT_SOURCE}/lib/DriverTool"
-  "${TOOLCHAIN_LLVM_SOURCE}/lld/include")
-file(WRITE "${TOOLCHAIN_SWIFT_SOURCE}/lib/DriverTool/autolink_extract_main.cpp" "")
-file(WRITE "${LLD_DIR}/LLDConfig.cmake" [=[
-add_library(lldWasm INTERFACE IMPORTED)
-add_library(lldCommon INTERFACE IMPORTED)
-]=])
 add_library(swiftFrontendTool INTERFACE)
 add_library(swiftCompilerModules INTERFACE)
 

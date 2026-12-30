@@ -10,7 +10,8 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     ///
     /// Version 2 adds semantic completion, version 3 adds semantic annotation, and version 4 adds
     /// the options for Objective-C methods. Version 5 adds the option for the references of a
-    /// build. Each keeps the earlier operations unchanged.
+    /// build. Version 6 removes the functions that link WebAssembly programs. Each version keeps
+    /// the other operations unchanged.
     package let bridgeABI: Int
     /// The base device triple determines the deployment floor of both native environments.
     package let compilerHost: String
@@ -29,7 +30,8 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     package let restrictedLLVMPatchSHA256: String?
     /// The bundled macro policy identity, present with the complete native profile record.
     package let bundledMacroPatchSHA256: String?
-    /// The WebAssembly stackification fix identity, absent from releases before the backport.
+    /// The WebAssembly stackification fix identity, present only in some releases whose compiler
+    /// has a WebAssembly backend.
     ///
     /// Compilers with this patch keep both results of a multivalue instruction in locals, which
     /// makes `-mwide-arithmetic` overflow checks correct. Consumers can require it before they
@@ -221,8 +223,8 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// - Throws: ``ToolchainError`` when required components are missing, identities are invalid,
     ///   or schema and platform metadata is inconsistent.
     package func validate() throws(ToolchainError) {
-        guard [1, 2].contains(schemaVersion), (1 ... 5).contains(bridgeABI) else {
-            throw .invalidArtifact("Use artifact schema 1 or 2 and compiler bridge ABI 1 to 5.")
+        guard [1, 2].contains(schemaVersion), (1 ... 6).contains(bridgeABI) else {
+            throw .invalidArtifact("Use artifact schema 1 or 2 and compiler bridge ABI 1 to 6.")
         }
         guard version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil
         else {

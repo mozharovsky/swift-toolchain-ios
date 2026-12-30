@@ -1,6 +1,6 @@
 package import Foundation
 
-/// Reviewed build inputs that separate the compiler's iOS host from its WebAssembly output.
+/// Reviewed build inputs that separate the compiler's iOS host from the packaged WASM SDK.
 package struct ToolchainConfiguration: Codable, Equatable, Sendable {
     /// Commands reject unknown schemas rather than infer new build semantics.
     package let schemaVersion: Int
@@ -8,7 +8,7 @@ package struct ToolchainConfiguration: Codable, Equatable, Sendable {
     package let swiftVersion: String
     /// Native compiler libraries run on this platform and deployment floor.
     package let compilerHost: String
-    /// The frontend and linker emit programs for this supported guest ABI.
+    /// The target of the packaged WASM SDK. The compiler itself emits only arm64 objects.
     package let programTarget: String
     /// Each source checkout is identified independently of its mutable release tag.
     package let sources: [UpstreamSource]

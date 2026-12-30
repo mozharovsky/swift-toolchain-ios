@@ -180,13 +180,6 @@ if(BUILD_TESTING)
   add_test(NAME ArtifactMetadata
     COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
       -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ArtifactMetadata.cmake")
-  if(TOOLCHAIN_TEST_LLC)
-    add_test(NAME WebAssemblyStackify
-      COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-        "-DTOOLCHAIN_TEST_LLC=${TOOLCHAIN_TEST_LLC}"
-        "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/stackify-tests"
-        -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/WebAssemblyStackify.cmake")
-  endif()
   if(APPLE AND TOOLCHAIN_TEST_FRAMEWORKS AND TOOLCHAIN_TEST_SIMULATOR AND TOOLCHAIN_BOOTSTRAP_ROOT)
     add_test(NAME Arm64Objects
       COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
@@ -287,17 +280,14 @@ if(BUILD_TESTING)
       InlinedCallFiles WeakMembers MissingMembers TypeSizes DeprecatedUses CompletionRows
       BuildReferences
       PROPERTIES TIMEOUT 300)
-    if(TOOLCHAIN_TEST_WASM_SDK)
-      add_test(NAME ExistentialMetatypeCasts
-        COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-          "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/existential-metatype-tests"
-          "-DTOOLCHAIN_TEST_FRAMEWORKS=${TOOLCHAIN_TEST_FRAMEWORKS}"
-          "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
-          "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
-          "-DTOOLCHAIN_TEST_WASM_SDK=${TOOLCHAIN_TEST_WASM_SDK}"
-          -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ExistentialMetatypeCasts.cmake")
-      set_tests_properties(ExistentialMetatypeCasts PROPERTIES TIMEOUT 300)
-    endif()
+    add_test(NAME ExistentialMetatypeCasts
+      COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+        "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/existential-metatype-tests"
+        "-DTOOLCHAIN_TEST_FRAMEWORKS=${TOOLCHAIN_TEST_FRAMEWORKS}"
+        "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
+        "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
+        -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ExistentialMetatypeCasts.cmake")
+    set_tests_properties(ExistentialMetatypeCasts PROPERTIES TIMEOUT 300)
   endif()
   add_test(NAME GuestBuiltins
     COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"

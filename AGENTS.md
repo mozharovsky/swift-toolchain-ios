@@ -11,7 +11,7 @@ public files and release artifacts.
 Read `Docs/Conventions.md` before editing code or documentation.
 
 `Sources/ToolchainSupport` owns typed build-input and repository validation. `Tools/ToolchainCLI`
-owns argument parsing. `Sources/CompilerBridge` owns the C ABI and real frontend/LLD adapter.
+owns argument parsing. `Sources/CompilerBridge` owns the C ABI and real frontend adapter.
 CMake profiles and explicit production targets own upstream builds. `Toolchain.lock.json` records
 immutable source revisions and archive checksums. Full compiler sources and generated artifacts
 belong in `.cache`, `.build`, `Upstreams`, or `Artifacts`, which are ignored. Do not commit Apple SDK interfaces or SDK contents.

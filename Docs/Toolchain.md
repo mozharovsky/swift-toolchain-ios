@@ -1,14 +1,14 @@
 # Toolchain boundaries
 
 The planned producer builds native Swift frontend and LLVM libraries for an arm64 iOS application.
-The WebAssembly backend and LLD produce a statically linked `wasm32-unknown-wasip1` program. The open
-WASM SDK supplies the guest standard library, runtime archives, and supported Foundation components.
-These guest archives are compiler input data. They are not arm64 libraries. Packaging replaces the
-SDK's unoptimized compiler-rt builtins with a release build of the same pinned sources. It also
-patches FoundationEssentials so that a guest's current locale follows `LC_ALL` and `LANG`.
-
-The AArch64 backend also writes arm64 Mach-O objects for iOS targets. The producer packages no SDK
+The AArch64 backend writes arm64 Mach-O objects for iOS targets. The producer packages no SDK
 modules for that target and does not link its objects.
+
+The release also contains the open WASM SDK for programs that another Swift compiler builds. It
+supplies the guest standard library, runtime archives, and supported Foundation components. These
+guest archives are input data for that compiler. They are not arm64 libraries. Packaging replaces
+the SDK's unoptimized compiler-rt builtins with a release build of the same pinned sources. It also
+patches FoundationEssentials so that a guest's current locale follows `LC_ALL` and `LANG`.
 
 `Toolchain.lock.json` pins source commits and the official SDK archive. The verifier checks source
 and archive

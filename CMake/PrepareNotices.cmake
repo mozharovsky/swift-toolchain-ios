@@ -11,7 +11,6 @@ set(native_notices
   "swift-foundation|NOTICE.txt|SwiftFoundationNotice.txt"
   "llvm-project|llvm/LICENSE.TXT|LLVM.txt"
   "llvm-project|clang/LICENSE.TXT|Clang.txt"
-  "llvm-project|lld/LICENSE.TXT|LLD.txt"
   "llvm-project|libcxx/LICENSE.TXT|LibCXX.txt"
   "llvm-project|libcxxabi/LICENSE.TXT|LibCXXABI.txt"
   "llvm-project|compiler-rt/LICENSE.TXT|CompilerRT.txt"
