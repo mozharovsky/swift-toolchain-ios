@@ -1,8 +1,8 @@
 include("${TOOLCHAIN_SOURCE_DIR}/CMake/RepeatableArchives.cmake")
 file(REMOVE_RECURSE "${TOOLCHAIN_TEST_ROOT}")
 
-# Write the same framework with its slices and file times in the given order.
-function(write_fixture directory zone written first second)
+# Write the same framework with its slices and file times in the given order, and with the given modes.
+function(write_fixture directory zone written modes first second)
   set(slices "")
   foreach(slice "${first}" "${second}")
     file(WRITE "${directory}/${slice}/Fixture.framework/Fixture" "${slice}")
@@ -13,6 +13,7 @@ function(write_fixture directory zone written first second)
   execute_process(COMMAND plutil -convert xml1 "${directory}/Info.plist" COMMAND_ERROR_IS_FATAL ANY)
   execute_process(COMMAND find "${directory}" -exec touch -t "${written}" "{}" +
     COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND chmod -R "${modes}" "${directory}" COMMAND_ERROR_IS_FATAL ANY)
   set(ENV{TZ} "${zone}")
   toolchain_sort_xcframework("${directory}")
   toolchain_write_archive("${directory}" "${directory}.zip" 202612261210.12)
@@ -20,8 +21,8 @@ endfunction()
 
 set(first "${TOOLCHAIN_TEST_ROOT}/first/Fixture.xcframework")
 set(second "${TOOLCHAIN_TEST_ROOT}/second/Fixture.xcframework")
-write_fixture("${first}" UTC 202601010000.00 ios-arm64 ios-arm64-simulator)
-write_fixture("${second}" Asia/Tokyo 202602020000.00 ios-arm64-simulator ios-arm64)
+write_fixture("${first}" UTC 202601010000.00 u=rwX,go=rX ios-arm64 ios-arm64-simulator)
+write_fixture("${second}" Asia/Tokyo 202602020000.00 u=rwX,go= ios-arm64-simulator ios-arm64)
 file(SHA256 "${first}.zip" first_checksum)
 file(SHA256 "${second}.zip" second_checksum)
 if(NOT first_checksum STREQUAL second_checksum)
@@ -31,4 +32,10 @@ execute_process(COMMAND plutil -extract AvailableLibraries.1.LibraryIdentifier r
   OUTPUT_VARIABLE last OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
 if(NOT last STREQUAL "ios-arm64-simulator")
   message(FATAL_ERROR "Sorting must keep both slices of the framework.")
+endif()
+file(ARCHIVE_EXTRACT INPUT "${second}.zip" DESTINATION "${TOOLCHAIN_TEST_ROOT}/extracted")
+execute_process(COMMAND find "${TOOLCHAIN_TEST_ROOT}/extracted/Fixture.xcframework" ! -perm -go=r
+  OUTPUT_VARIABLE private_files COMMAND_ERROR_IS_FATAL ANY)
+if(private_files)
+  message(FATAL_ERROR "Every user must be able to read the files of an archive. ${private_files}")
 endif()
