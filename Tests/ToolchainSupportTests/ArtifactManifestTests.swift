@@ -414,6 +414,29 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Lets `verify-artifact-manifest` read releases that predate the option for deprecation
+    /// warnings, without claiming the option.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyAlwaysWarnDeprecatedPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "alwaysWarnDeprecatedPatchSHA256")
+        }
+        #expect(manifest.alwaysWarnDeprecatedPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Makes `verify-artifact-manifest` reject an identity of this patch that is not a complete
+    /// SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidAlwaysWarnDeprecatedPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["alwaysWarnDeprecatedPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -634,6 +657,8 @@ struct ArtifactManifestTests {
         #expect(restored.missingMemberErrorsPatchSHA256 == original.missingMemberErrorsPatchSHA256)
         #expect(restored.typeSizeLimitsPatchSHA256 == original.typeSizeLimitsPatchSHA256)
         #expect(restored.typeSizeLimitOptionPatchSHA256 == original.typeSizeLimitOptionPatchSHA256)
+        #expect(
+            restored.alwaysWarnDeprecatedPatchSHA256 == original.alwaysWarnDeprecatedPatchSHA256)
     }
 
     /// Development inputs must not select another archive or omit its transfer and integrity
@@ -932,6 +957,7 @@ struct ArtifactManifestTests {
             missingMemberErrorsPatchSHA256: String(repeating: "b", count: 64),
             typeSizeLimitsPatchSHA256: String(repeating: "c", count: 64),
             typeSizeLimitOptionPatchSHA256: String(repeating: "d", count: 64),
+            alwaysWarnDeprecatedPatchSHA256: String(repeating: "b", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),
