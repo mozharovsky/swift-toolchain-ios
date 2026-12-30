@@ -6,6 +6,12 @@ This patch adds the frontend option `-type-size-limit`. The compiler then report
 a struct, a tuple, an enum, or an instance of a class with this number of bytes or more. Without the
 option, only the limits of TypeSizeLimits.patch hold.
 
+The error has the place of the type's declaration. An array, a tuple, and a type of a library have no
+declaration in the source, so the compiler searches for the first variable whose type contains the
+type, and then for the first expression. If there is none, it takes the first instruction with the
+type, for example in a specialized generic function. The compiler lays out a type long before it knows
+where the program uses it, so it searches only after it found the error.
+
 Origin: written for this repository. It applies to the result of TypeSizeLimits.patch.
 
 --- a/include/swift/AST/DiagnosticsIRGen.def
@@ -70,21 +76,20 @@ Origin: written for this repository. It applies to the result of TypeSizeLimits.
    // SaturatingMultiply clamps to UINT64_MAX on overflow, so an overflowing
    // product is still caught by the bound check below.
    uint64_t totalSize = llvm::SaturatingMultiply(*fixedSize, stride);
-+  if (IGM.diagnoseTypeSizeLimit(SourceLoc(), CanType(T), totalSize))
++  if (IGM.diagnoseTypeSizeLimit(CanType(T), totalSize))
 +    return &getEmptyTypeInfo();
    if (totalSize > std::numeric_limits<uint32_t>::max() / 8) {
      IGM.Context.Diags.diagnose(SourceLoc(), diag::spare_bits_type_too_large,
                                 true, CanType(T));
 --- a/lib/IRGen/GenClass.cpp
 +++ b/lib/IRGen/GenClass.cpp
-@@ -503,7 +503,10 @@ ClassLayout ClassTypeInfo::generateLayout(IRGenModule &IGM, SILType classType,
+@@ -503,7 +503,9 @@ ClassLayout ClassTypeInfo::generateLayout(IRGenModule &IGM, SILType classType,
    // The class instance size is recorded in a 32-bit metadata field, so a class
    // whose instance size does not fit in 32 bits cannot be represented. Reject
    // it instead of silently truncating the recorded size.
 -  if (builder.getSize().getValue() > std::numeric_limits<uint32_t>::max()) {
 +  uint64_t instanceSize = builder.getSize().getValue();
-+  if (!IGM.diagnoseTypeSizeLimit(SourceLoc(), classType.getASTType(),
-+                                 instanceSize) &&
++  if (!IGM.diagnoseTypeSizeLimit(classType.getASTType(), instanceSize) &&
 +      instanceSize > std::numeric_limits<uint32_t>::max()) {
      IGM.Context.Diags.diagnose(SourceLoc(), diag::fixed_type_too_large,
                                 classType.getASTType());
@@ -95,7 +100,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimits.
      ExtraTagBitCount = llvm::Log2_32(NumExtraTagValues-1) + 1;
    }
  
-+  if (TC.IGM.diagnoseTypeSizeLimit(theEnum->getLoc(), Type.getASTType(),
++  if (TC.IGM.diagnoseTypeSizeLimit(Type.getASTType(),
 +                                   payloadTI.getFixedSize().getValue() +
 +                                       (ExtraTagBitCount + 7) / 8)) {
 +    TIK = Opaque;
@@ -109,7 +114,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimits.
    NumExtraTagValues =
        (commonSpareBitCount < 32) ? numTags >> commonSpareBitCount : 0;
  
-+  if (TC.IGM.diagnoseTypeSizeLimit(theEnum->getLoc(), Type.getASTType(),
++  if (TC.IGM.diagnoseTypeSizeLimit(Type.getASTType(),
 +                                   PayloadSize + (ExtraTagBitCount + 7) / 8)) {
 +    TIK = Opaque;
 +    AllowFixedLayoutOptimizations = false;
@@ -120,9 +125,31 @@ Origin: written for this repository. It applies to the result of TypeSizeLimits.
    // A spare bit mask is an APInt, whose width in bits must fit in 32 bits.
    // Reject an enum whose mask would not fit, and lay it out dynamically so
    // that IRGen can continue far enough to finish diagnosing.
+--- a/lib/IRGen/GenTuple.cpp
++++ b/lib/IRGen/GenTuple.cpp
+@@ -528,7 +528,7 @@ namespace {
+     }
+ 
+     StructLayout performLayout(ArrayRef<const TypeInfo *> fieldTypes) {
+-      return StructLayout(IGM, /*type=*/std::nullopt, LayoutKind::NonHeapObject,
++      return StructLayout(IGM, TheTuple.getASTType(), LayoutKind::NonHeapObject,
+                           LayoutStrategy::Universal, fieldTypes);
+     }
+   };
 --- a/lib/IRGen/IRGenModule.cpp
 +++ b/lib/IRGen/IRGenModule.cpp
-@@ -47,6 +47,7 @@
+@@ -15,8 +15,10 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "swift/AST/ASTContext.h"
++#include "swift/AST/ASTWalker.h"
+ #include "swift/AST/AvailabilityRange.h"
+ #include "swift/AST/DiagnosticsIRGen.h"
++#include "swift/AST/Expr.h"
+ #include "swift/AST/GenericSignature.h"
+ #include "swift/AST/IRGenOptions.h"
+ #include "swift/AST/IRGenRequests.h"
+@@ -47,6 +49,7 @@
  #include "clang/Lex/PreprocessorOptions.h"
  #include "llvm/ADT/ArrayRef.h"
  #include "llvm/ADT/PointerUnion.h"
@@ -130,7 +157,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimits.
  #include "llvm/Frontend/Debug/Options.h"
  #include "llvm/IR/Attributes.h"
  #include "llvm/IR/Constants.h"
-@@ -2190,6 +2191,29 @@ void IRGenModule::error(SourceLoc loc, const Twine &message) {
+@@ -2190,6 +2193,115 @@ void IRGenModule::error(SourceLoc loc, const Twine &message) {
                           message.toStringRef(buffer));
  }
  
@@ -139,8 +166,93 @@ Origin: written for this repository. It applies to the result of TypeSizeLimits.
 +  return limit != 0 && size >= limit;
 +}
 +
-+bool IRGenModule::diagnoseTypeSizeLimit(SourceLoc loc,
-+                                        std::optional<CanType> type,
++namespace {
++
++/// Finds the first variable and the first expression in the source whose type
++/// contains a given type.
++class TypeUseFinder : public ASTWalker {
++  /// The type that the code generation lays out.
++  CanType type;
++
++public:
++  /// The place of the variable, or an invalid location if there is none.
++  SourceLoc variableLoc;
++
++  /// The place of the first expression before that variable, or an invalid
++  /// location if there is none.
++  SourceLoc expressionLoc;
++
++  explicit TypeUseFinder(CanType type) : type(type) {}
++
++  /// Whether \p candidate is the type or contains it.
++  bool isUse(Type candidate) const {
++    auto array = dyn_cast<BuiltinFixedArrayType>(type);
++    return candidate.findIf([&](Type part) {
++      if (part->getCanonicalType() == type)
++        return true;
++      // The source has InlineArray, and only its layout has the builtin type.
++      auto generic = part->getAs<BoundGenericType>();
++      if (!array || !generic ||
++          generic->getDecl() != type->getASTContext().getInlineArrayDecl())
++        return false;
++      auto arguments = generic->getGenericArgs();
++      return arguments[0]->getCanonicalType() == array->getSize() &&
++             arguments[1]->getCanonicalType() == array->getElementType();
++    });
++  }
++
++  MacroWalking getMacroWalkingBehavior() const override {
++    return MacroWalking::Arguments;
++  }
++
++  PreWalkAction walkToDeclPre(Decl *decl) override {
++    auto var = dyn_cast<VarDecl>(decl);
++    if (!var || var->isImplicit() || !isUse(var->getTypeInContext()))
++      return Action::Continue();
++    variableLoc = var->getLoc();
++    return Action::StopIf(variableLoc.isValid());
++  }
++
++  PreWalkResult<Expr *> walkToExprPre(Expr *expr) override {
++    if (expressionLoc.isInvalid() && !expr->isImplicit() && expr->getType() &&
++        isUse(expr->getType()))
++      expressionLoc = expr->getLoc();
++    return Action::Continue(expr);
++  }
++};
++
++} // end anonymous namespace
++
++SourceLoc IRGenModule::getTypeUseLoc(CanType type) {
++  if (auto nominal = type->getAnyNominal()) {
++    auto loc = nominal->getLoc(/*SerializedOK=*/false);
++    if (loc.isValid())
++      return loc;
++  }
++  TypeUseFinder finder(type);
++  for (auto file : getSwiftModule()->getFiles()) {
++    if (auto source = dyn_cast<SourceFile>(file))
++      source->walk(finder);
++    if (finder.variableLoc.isValid())
++      return finder.variableLoc;
++  }
++  if (finder.expressionLoc.isValid())
++    return finder.expressionLoc;
++  // Only the code of a specialized generic function can have the type.
++  for (auto &function : getSILModule())
++    for (auto &block : function)
++      for (auto &instruction : block) {
++        auto loc = instruction.getLoc().getSourceLoc();
++        if (loc.isValid() &&
++            llvm::any_of(instruction.getResultTypes(), [&](SILType result) {
++              return finder.isUse(result.getASTType());
++            }))
++          return loc;
++      }
++  return SourceLoc();
++}
++
++bool IRGenModule::diagnoseTypeSizeLimit(std::optional<CanType> type,
 +                                        uint64_t size) {
 +  if (!reachesTypeSizeLimit(size))
 +    return false;
@@ -152,7 +264,8 @@ Origin: written for this repository. It applies to the result of TypeSizeLimits.
 +    stream << limit / mebibyte << " MiB";
 +  else
 +    stream << limit << " bytes";
-+  Context.Diags.diagnose(loc, diag::type_size_limit_reached, type.has_value(),
++  Context.Diags.diagnose(type ? getTypeUseLoc(*type) : SourceLoc(),
++                         diag::type_size_limit_reached, type.has_value(),
 +                         type ? *type : CanType(), stream.str());
 +  return true;
 +}
@@ -162,7 +275,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimits.
  // to the program.
 --- a/lib/IRGen/IRGenModule.h
 +++ b/lib/IRGen/IRGenModule.h
-@@ -1038,6 +1038,17 @@ public:
+@@ -1038,6 +1038,28 @@ public:
    void fatal_unimplemented(SourceLoc, StringRef Message);
    void error(SourceLoc loc, const Twine &message);
  
@@ -174,8 +287,19 @@ Origin: written for this repository. It applies to the result of TypeSizeLimits.
 +  ///
 +  /// \param type The type, or std::nullopt if it has no name.
 +  /// \returns true if the type reaches the limit.
-+  bool diagnoseTypeSizeLimit(SourceLoc loc, std::optional<CanType> type,
-+                             uint64_t size);
++  bool diagnoseTypeSizeLimit(std::optional<CanType> type, uint64_t size);
++
++  /// Find the place in the source to which an error about the layout of a type
++  /// belongs.
++  ///
++  /// This is the declaration of a nominal type in the source. For any other
++  /// type, it is the first variable whose type contains the type, then the first
++  /// such expression, and then the first instruction with such a result. The
++  /// search visits the whole module, so call this function only to report an
++  /// error.
++  ///
++  /// \returns The place, or an invalid location if the source does not name it.
++  SourceLoc getTypeUseLoc(CanType type);
 +
    bool shouldPrespecializeGenericMetadata();
    
@@ -189,7 +313,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimits.
 +  // The limit does not cover boxes and closure contexts, because the compiler
 +  // creates them.
 +  if (IsFixedLayout && !requiresHeapHeader(layoutKind) &&
-+      IGM.diagnoseTypeSizeLimit(SourceLoc(), type, MinimumSize.getValue()))
++      IGM.diagnoseTypeSizeLimit(type, MinimumSize.getValue()))
 +    fallBackToNonFixedLayout();
 +
    // A fixed-layout type's storage size is recorded in a 32-bit field, so a
