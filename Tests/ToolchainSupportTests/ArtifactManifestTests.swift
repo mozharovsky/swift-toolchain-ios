@@ -949,7 +949,6 @@ struct ArtifactManifestTests {
         ).revision
         let names = [
             "SwiftCompilerBridge",
-            "SwiftCompilerSDK",
             "SwiftInProcPluginServer",
             "_CompilerSwiftLibraryPluginProvider",
             "ObservationMacros",

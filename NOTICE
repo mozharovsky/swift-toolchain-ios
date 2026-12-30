@@ -7,5 +7,5 @@ The filesystem metadata patch modifies LLVM project source.
 LLVM is distributed under Apache-2.0 with the LLVM exception.
 The accompanying LLVM license retains its terms and contributor attribution.
 
-Binary packages retain compiler and SDK license texts with their source identities.
+Binary packages retain the license texts of the compiler with their source identities.
 Additional notices cover third-party implementations embedded in LLVM.
