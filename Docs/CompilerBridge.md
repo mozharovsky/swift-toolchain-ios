@@ -168,6 +168,28 @@ reports an error for each type that has this size or more, also for a class. Wit
 `-type-size-limit 67108864`, each type needs less than 64 MiB. The option does not limit all types
 together.
 
+## Deprecation warnings
+
+A library can give an explanation in the message of a deprecation, and your application can show the
+warning in its own way. The compiler omits such a warning in a declaration that is itself deprecated
+or unavailable, and `@diagnose` in the source can turn it off or make it an error.
+
+If you pass `-always-warn-deprecated-prefix` with a text, the compiler warns at each use of a
+declaration whose deprecation message starts with this text. The place of the use and `@diagnose` do
+not change that. The option also covers a deprecated extension with its members and conformances, and a
+deprecated default implementation that a type uses for a requirement. If a declaration has several
+deprecations, the compiler reports the one with the text. Other deprecations keep the rules of Swift.
+
+The compiler reports only uses that it checks. It reports nothing in these places.
+
+- A branch of `#if` that is not compiled.
+- A function body that the compiler skips because of an option.
+- A type that the source uses without its name, such as the type of `value` in `let value = make()`.
+- A pattern that matches an enum case, such as `case .page`.
+- An override of a method, or a member that implements a requirement of a protocol.
+
+An option of the compiler still applies to the warning. For example, `-suppress-warnings` removes it.
+
 ## Completion
 
 `swift_compiler_complete` lists the completions at a cursor for an editor. Its request names the

@@ -1,0 +1,289 @@
+A library can give an explanation in a deprecation message, and an application that embeds the
+compiler can turn that warning into its own error. The compiler omits the warning inside a declaration
+that is deprecated or unavailable. `@diagnose(DeprecatedDeclaration, as: ignored)` turns it off, too.
+The author of the program then sees no explanation.
+
+This patch adds the frontend option `-always-warn-deprecated-prefix`. If the deprecation message of a
+declaration starts with the text of the option, the compiler warns at each use that it checks. The
+place of the use and `@diagnose` have no effect on this warning. Other deprecations keep their rules,
+and without the option nothing changes.
+
+Origin: written for this repository. It applies to the result of TypeSizeLimitOption.patch.
+
+--- a/include/swift/AST/DiagnosticEngine.h
++++ b/include/swift/AST/DiagnosticEngine.h
+@@ -180,6 +180,7 @@ namespace swift {
+     bool IsChildNote = false;
+     const swift::Decl *Decl = nullptr;
+     DiagnosticBehavior BehaviorLimit = DiagnosticBehavior::Unspecified;
++    bool IgnoresDiagnoseAttributes = false;
+ 
+     friend DiagnosticEngine;
+     friend class InFlightDiagnostic;
+@@ -228,6 +229,7 @@ namespace swift {
+     SourceLoc getLoc() const { return Loc; }
+     const class Decl *getDecl() const { return Decl; }
+     DiagnosticBehavior getBehaviorLimit() const { return BehaviorLimit; }
++    bool ignoresDiagnoseAttributes() const { return IgnoresDiagnoseAttributes; }
+ 
+     /// Retrieve the stored SourceLoc, or the location of the stored Decl.
+     SourceLoc getLocOrDeclLoc() const;
+@@ -236,6 +238,9 @@ namespace swift {
+     void setIsChildNote(bool isChildNote) { IsChildNote = isChildNote; }
+     void setDecl(const class Decl *decl) { Decl = decl; }
+     void setBehaviorLimit(DiagnosticBehavior limit){ BehaviorLimit = limit; }
++    void setIgnoresDiagnoseAttributes(bool ignores) {
++      IgnoresDiagnoseAttributes = ignores;
++    }
+ 
+     /// Returns the wrapped diagnostic, if any.
+     std::optional<const DiagnosticInfo *> getWrappedDiagnostic() const;
+@@ -403,6 +408,13 @@ namespace swift {
+       return limitBehavior(*limit);
+     }
+ 
++    /// If the condition is true, \c \@diagnose in the source does not change the
++    /// behavior of the diagnostic. The options of the compiler still do.
++    InFlightDiagnostic &ignoreDiagnoseAttributesIf(bool shouldIgnore) {
++      getDiag().setIgnoresDiagnoseAttributes(shouldIgnore);
++      return *this;
++    }
++
+     /// Limit the diagnostic behavior to \c limit until the specified
+     /// version.
+     ///
+--- a/include/swift/Basic/LangOptions.h
++++ b/include/swift/Basic/LangOptions.h
+@@ -486,6 +486,10 @@ namespace swift {
+     /// Diagnose use of declarations that are soft-deprecated.
+     bool WarnSoftDeprecated = false;
+ 
++    /// The start of the deprecation messages that the compiler reports at each
++    /// use of the declaration, or an empty string if there are none.
++    std::string AlwaysWarnDeprecatedPrefix;
++
+     /// Diagnose uses of NSCoding with classes that have unstable mangled names.
+     bool EnableNSKeyedArchiverDiagnostics = true;
+ 
+--- a/include/swift/Option/FrontendOptions.td
++++ b/include/swift/Option/FrontendOptions.td
+@@ -732,6 +732,13 @@ def type_size_limit : Separate<["-"], "type-size-limit">,
+   HelpText<"Report an error for a type with a fixed layout that has the "
+            "provided number of bytes or more.">;
+ 
++def always_warn_deprecated_prefix
++  : Separate<["-"], "always-warn-deprecated-prefix">,
++  MetaVarName<"<text>">,
++  HelpText<"Warn at each use of a declaration whose deprecation message starts "
++           "with the provided text, also where the compiler omits other "
++           "deprecation warnings.">;
++
+ def dump_clang_diagnostics : Flag<["-"], "dump-clang-diagnostics">,
+   HelpText<"Dump Clang diagnostics to stderr">;
+ 
+--- a/lib/AST/DiagnosticEngine.cpp
++++ b/lib/AST/DiagnosticEngine.cpp
+@@ -1361,7 +1361,7 @@ DiagnosticState::determineUserControlledWarningBehavior(
+   // and syntactic controls at the source location of this diagnostic to
+   // compute the configured emission behavior for this diagnostic group.
+   SourceLoc loc = diag.getLocOrDeclLoc();
+-  if (loc.isValid()) {
++  if (loc.isValid() && !diag.ignoresDiagnoseAttributes()) {
+     auto sourceFiles = sourceMgr.getSourceFilesForBufferID(
+         sourceMgr.findBufferContainingLoc(loc));
+     if (!sourceFiles.empty()) {
+--- a/lib/Frontend/CompilerInvocation.cpp
++++ b/lib/Frontend/CompilerInvocation.cpp
+@@ -1487,6 +1487,8 @@ static bool ParseLangArgs(LangOptions &Opts, ArgList &Args,
+     Args.hasArg(OPT_warn_implicit_overrides);
+ 
+   Opts.WarnSoftDeprecated = Args.hasArg(OPT_warn_soft_deprecated);
++  Opts.AlwaysWarnDeprecatedPrefix =
++      Args.getLastArgValue(OPT_always_warn_deprecated_prefix).str();
+ 
+   Opts.EnableNSKeyedArchiverDiagnostics =
+       Args.hasFlag(OPT_enable_nskeyedarchiver_diagnostics,
+--- a/lib/Sema/TypeCheckAvailability.cpp
++++ b/lib/Sema/TypeCheckAvailability.cpp
+@@ -1139,10 +1139,34 @@ static bool diagnosePotentialUnavailability(
+   return true;
+ }
+ 
++std::optional<SemanticAvailableAttr>
++swift::getAlwaysWarnedDeprecation(const Decl *D) {
++  StringRef Prefix = D->getASTContext().LangOpts.AlwaysWarnDeprecatedPrefix;
++  if (Prefix.empty())
++    return std::nullopt;
++
++  auto Deprecated = D->getDeprecatedAttr();
++  for (auto Attr : D->getSemanticAvailableAttrs(/*includeInactive=*/false)) {
++    if (!Attr.isUnconditionallyDeprecated() && Attr != Deprecated)
++      continue;
++    EncodedDiagnosticMessage EncodedMessage(Attr.getMessage());
++    if (EncodedMessage.Message.starts_with(Prefix))
++      return Attr;
++  }
++
++  if (auto *ED = dyn_cast<ExtensionDecl>(D->getDeclContext()))
++    return getAlwaysWarnedDeprecation(ED);
++
++  return std::nullopt;
++}
++
+ /// Returns the availability attribute indicating deprecation of the
+ /// declaration is deprecated or null otherwise.
+ static std::optional<SemanticAvailableAttr> getDeprecated(const Decl *D) {
+   auto &Ctx = D->getASTContext();
++  if (auto Attr = getAlwaysWarnedDeprecation(D))
++    return Attr;
++
+   if (auto Attr = D->getDeprecatedAttr())
+     return Attr;
+ 
+@@ -1577,20 +1601,22 @@ static void diagnoseIfDeprecated(SourceRange ReferenceRange,
+     return;
+ 
+   auto Availability = Where.getAvailability();
++  bool AlwaysWarn = getAlwaysWarnedDeprecation(DeprecatedDecl).has_value();
+ 
+   // We match the behavior of clang to not report deprecation warnings
+   // inside declarations that are themselves deprecated on all deployment
+   // targets.
+-  if (Availability.isDeprecated())
++  if (Availability.isDeprecated() && !AlwaysWarn)
+     return;
+ 
+   // Skip diagnosing deprecated types in unavailable contexts.
+-  if (Availability.isUnavailable() && isa<TypeDecl>(DeprecatedDecl))
++  if (Availability.isUnavailable() && isa<TypeDecl>(DeprecatedDecl) &&
++      !AlwaysWarn)
+     return;
+ 
+   auto *ReferenceDC = Where.getDeclContext();
+   auto &Context = ReferenceDC->getASTContext();
+-  if (!Context.LangOpts.DisableAvailabilityChecking) {
++  if (!Context.LangOpts.DisableAvailabilityChecking && !AlwaysWarn) {
+     if (Availability.getPlatformRange().isKnownUnreachable()) {
+       // Suppress a deprecation warning if the availability checking machinery
+       // thinks the reference program location will not execute on any
+@@ -1628,7 +1654,8 @@ static void diagnoseIfDeprecated(SourceRange ReferenceRange,
+                   DeprecatedDecl, Attr->isPlatformSpecific(), Domain,
+                   DeprecatedRange.hasMinimumVersion(), DeprecatedRange,
+                   EncodedMessage.Message)
+-        .highlight(Attr->getParsedAttr()->getRange());
++        .highlight(Attr->getParsedAttr()->getRange())
++        .ignoreDiagnoseAttributesIf(AlwaysWarn);
+   } else {
+     unsigned rawReplaceKind = static_cast<unsigned>(
+         replacementDeclKind.value_or(ReplacementDeclKind::None));
+@@ -1660,17 +1687,18 @@ static bool diagnoseIfDeprecated(SourceLoc loc,
+     return false;
+ 
+   auto availability = where.getAvailability();
++  bool alwaysWarn = getAlwaysWarnedDeprecation(ext).has_value();
+ 
+   // We match the behavior of clang to not report deprecation warnings
+   // inside declarations that are themselves deprecated on all deployment
+   // targets.
+-  if (availability.isDeprecated()) {
++  if (availability.isDeprecated() && !alwaysWarn) {
+     return false;
+   }
+ 
+   auto *dc = where.getDeclContext();
+   auto &ctx = dc->getASTContext();
+-  if (!ctx.LangOpts.DisableAvailabilityChecking) {
++  if (!ctx.LangOpts.DisableAvailabilityChecking && !alwaysWarn) {
+     if (availability.getPlatformRange().isKnownUnreachable()) {
+       // Suppress a deprecation warning if the availability checking machinery
+       // thinks the reference program location will not execute on any
+@@ -1701,7 +1729,8 @@ static bool diagnoseIfDeprecated(SourceLoc loc,
+                 attr->isPlatformSpecific(), domain,
+                 deprecatedRange.hasMinimumVersion(), deprecatedRange,
+                 encodedMessage.Message)
+-      .highlight(attr->getParsedAttr()->getRange());
++      .highlight(attr->getParsedAttr()->getRange())
++      .ignoreDiagnoseAttributesIf(alwaysWarn);
+   return true;
+ }
+ 
+@@ -3056,6 +3085,16 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
+   if (isa<GenericTypeParamDecl>(D))
+     return false;
+ 
++  // Keep track if this is an accessor.
++  auto accessor = dyn_cast<AccessorDecl>(D);
++
++  // The checks below can end before the one for deprecation. A deprecation that
++  // is always reported therefore comes first.
++  bool isAlwaysWarned = getAlwaysWarnedDeprecation(D).has_value();
++  if (isAlwaysWarned &&
++      !(accessor && getAlwaysWarnedDeprecation(accessor->getStorage())))
++    diagnoseIfDeprecated(R, Where, D, call);
++
+   if (R.isValid()) {
+     if (TypeChecker::diagnoseInlinableDeclRefAccess(R.Start, D, Where))
+       return true;
+@@ -3064,9 +3103,6 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
+       return true;
+   }
+ 
+-  // Keep track if this is an accessor.
+-  auto accessor = dyn_cast<AccessorDecl>(D);
+-
+   if (accessor) {
+     // If the property/subscript is unconditionally unavailable, don't bother
+     // with any of the rest of this.
+@@ -3098,7 +3134,7 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
+       accessor && getDeprecated(accessor->getStorage());
+ 
+   // Diagnose for deprecation
+-  if (!isAccessorWithDeprecatedStorage)
++  if (!isAccessorWithDeprecatedStorage && !isAlwaysWarned)
+     diagnoseIfDeprecated(R, Where, D, call);
+ 
+   // A reference to a compatibility memberwise initializer should be diagnosed
+--- a/lib/Sema/TypeCheckAvailability.h
++++ b/lib/Sema/TypeCheckAvailability.h
+@@ -238,6 +238,12 @@ diagnoseConformanceAvailability(SourceLoc loc,
+                                 bool warnIfConformanceUnavailablePreSwift6 = false,
+                                 bool preconcurrency = false);
+ 
++/// Returns the deprecation of the declaration, or of the extension that
++/// declares it, whose message starts with the text of
++/// -always-warn-deprecated-prefix. The compiler then warns at each use, also
++/// where it omits other deprecation warnings.
++std::optional<SemanticAvailableAttr> getAlwaysWarnedDeprecation(const Decl *D);
++
+ /// Diagnose uses of unavailable declarations. Returns true if a diagnostic
+ /// was emitted.
+ bool diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
+--- a/lib/Sema/TypeCheckProtocol.cpp
++++ b/lib/Sema/TypeCheckProtocol.cpp
+@@ -2103,7 +2103,8 @@ RequirementCheck WitnessChecker::checkWitness(ValueDecl *requirement,
+   if (defaultImplKind != DefaultImplementationKind::None &&
+       match.Witness->isDeprecated() && !requirement->isDeprecated()) {
+     auto conformanceContext = AvailabilityContext::forDeclSignature(DC->getInnermostDeclarationDeclContext());
+-    if (!conformanceContext.isDeprecated()) {
++    if (!conformanceContext.isDeprecated() ||
++        getAlwaysWarnedDeprecation(match.Witness)) {
+       return RequirementCheck(CheckKind::DefaultWitnessDeprecated);
+     }
+   }
+@@ -4810,11 +4811,14 @@ ConformanceChecker::resolveWitnessViaLookup(ValueDecl *requirement) {
+             auto &ctx = witness->getASTContext();
+             auto &diags = ctx.Diags;
+             SourceLoc diagLoc = getLocForDiagnosingWitness(conformance, witness);
+-            auto attr = witness->getDeprecatedAttr();
++            auto alwaysWarned = getAlwaysWarnedDeprecation(witness);
++            auto attr = alwaysWarned ? alwaysWarned
++                                     : witness->getDeprecatedAttr();
+             EncodedDiagnosticMessage EncodedMessage(attr->getMessage());
+             diags.diagnose(diagLoc, diag::witness_deprecated,
+                            witness, conformance->getProtocol()->getName(),
+-                           EncodedMessage.Message);
++                           EncodedMessage.Message)
++                .ignoreDiagnoseAttributesIf(alwaysWarned.has_value());
+             emitDeclaredHereIfNeeded(diags, diagLoc, witness);
+             diags.diagnose(requirement, diag::requirement_declared_here,
+                            requirement);

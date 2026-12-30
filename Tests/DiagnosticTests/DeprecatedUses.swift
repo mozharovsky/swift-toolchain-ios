@@ -1,0 +1,233 @@
+// The check compiles this file once for each condition, with `-always-warn-deprecated-prefix` and
+// the text `closed: `. The compiler must report a warning at each line with a comment that starts
+// with this text, and no other one whose message starts with it. The deprecations whose message
+// starts with `old: ` must look as in a build without the option.
+
+// MARK: Closed declarations
+
+/// The function of the check.
+@available(*, deprecated, message: "closed: function")
+func closedFunction() -> Int { 1 }
+
+/// The function with a restriction that the compiler checks before a deprecation. It then reports
+/// only the restriction.
+@preconcurrency @available(*, noasync) @available(*, deprecated, message: "closed: wait")
+func closedWait() {}
+
+/// The function with two deprecations. Without the option, the compiler reports the other one.
+@available(*, deprecated, message: "closed: second")
+@available(*, deprecated, message: "other: first")
+func closedTwice() {}
+
+/// The type of the check.
+@available(*, deprecated, message: "closed: type")
+struct ClosedShelf {}
+
+/// The protocol of the check.
+@available(*, deprecated, message: "closed: protocol")
+protocol ClosedReader {}
+
+/// The other name of a type.
+@available(*, deprecated, message: "closed: alias")
+typealias ClosedNumber = Int
+
+/// The enum with closed cases.
+enum Entry {
+    /// The case without a deprecation.
+    case empty
+
+    /// The case of the check.
+    @available(*, deprecated, message: "closed: case")
+    case page(Int)
+}
+
+/// The type with closed members.
+struct Shelf {
+    /// The storage of the computed members.
+    var count = 1
+
+    /// The stored property of the check.
+    @available(*, deprecated, message: "closed: property")
+    var title = 2
+
+    /// The property with closed accessors.
+    var size: Int {
+        @available(*, deprecated, message: "closed: getter")
+        get { count }
+        @available(*, deprecated, message: "closed: setter")
+        set { count = newValue }
+    }
+
+    /// The property with an ordinary deprecation and a closed setter.
+    @available(*, deprecated, message: "old: width")
+    var width: Int {
+        get { count }
+        @available(*, deprecated, message: "closed: width")
+        set { count = newValue }
+    }
+
+    /// The static property of the check.
+    @available(*, deprecated, message: "closed: static property")
+    static var shared: Int { 1 }
+
+    /// Creates a value without a deprecation.
+    init() {}
+
+    /// The initializer of the check.
+    @available(*, deprecated, message: "closed: initializer")
+    init(closed count: Int) {
+        self.count = count
+    }
+
+    /// The subscript of the check.
+    @available(*, deprecated, message: "closed: subscript")
+    subscript(index: Int) -> Int { count + index }
+
+    /// The method of the check.
+    @available(*, deprecated, message: "closed: method")
+    func read() {}
+
+    /// The operator of the check.
+    @available(*, deprecated, message: "closed: operator")
+    static func + (first: Shelf, _: Shelf) -> Shelf { first }
+}
+
+/// The extension whose members have no deprecation of their own.
+@available(*, deprecated, message: "closed: extension")
+extension Shelf {
+    /// The method that the extension closes.
+    func write() {}
+}
+
+/// The protocol whose conformance is closed.
+protocol Named {}
+
+/// The conformance of the check.
+@available(*, deprecated, message: "closed: conformance")
+extension Shelf: Named {}
+
+/// The protocol whose requirement has a closed default implementation.
+protocol Reader {
+    /// The requirement that `Adopter` does not implement.
+    func open()
+}
+
+/// The extension with the default implementation.
+extension Reader {
+    /// The default implementation of the check.
+    @available(*, deprecated, message: "closed: default implementation")
+    func open() {}
+}
+
+// MARK: Ordinary deprecations
+
+/// The function with an ordinary deprecation.
+@available(*, deprecated, message: "old: function")
+func oldFunction() -> Int { 1 }
+
+/// The type with an ordinary deprecation.
+@available(*, deprecated, message: "old: type")
+struct OldShelf {}
+
+/// The function whose message has the text of the option, but not at its start.
+@available(*, deprecated, message: "old: use closed: function")
+func oldMessage() {}
+
+// MARK: Uses
+
+/// Takes a value with the closed conformance.
+func name(_: some Named) {}
+
+/// The type that uses the closed default implementation.
+#if DEPRECATED
+    @available(*, deprecated)
+#elseif UNAVAILABLE
+    @available(*, unavailable)
+#elseif OBSOLETED
+    @available(iOS, obsoleted: 17)
+#elseif IGNORED
+    @diagnose(DeprecatedDeclaration, as: ignored)
+#elseif WARNING
+    @diagnose(DeprecatedDeclaration, as: warning)
+#elseif ERROR
+    @diagnose(DeprecatedDeclaration, as: error)
+#endif
+struct Adopter: Reader {} // closed: default implementation
+
+/// The type with all other uses.
+#if DEPRECATED
+    @available(*, deprecated)
+#elseif UNAVAILABLE
+    @available(*, unavailable)
+#elseif OBSOLETED
+    @available(iOS, obsoleted: 17)
+#elseif IGNORED
+    @diagnose(DeprecatedDeclaration, as: ignored)
+#elseif WARNING
+    @diagnose(DeprecatedDeclaration, as: warning)
+#elseif ERROR
+    @diagnose(DeprecatedDeclaration, as: error)
+#endif
+struct Uses: ClosedReader { // closed: protocol
+    /// The use in an initial value.
+    var start = closedFunction() // closed: function
+
+    /// The use in the type of a property.
+    var shelf: ClosedShelf? // closed: type
+
+    /// The use in a default argument.
+    func argument(_: Int = closedFunction()) {} // closed: function
+
+    /// The use in a signature.
+    func signature(_: ClosedShelf) {} // closed: type
+
+    /// The uses of declarations outside of a type.
+    func declarations() {
+        print(closedFunction()) // closed: function
+        closedTwice() // closed: second
+        print(closedImport()) // closed: import
+        print(ClosedShelf.self) // closed: type
+        print(ClosedNumber.self) // closed: alias
+        print(oldFunction())
+        print(OldShelf.self)
+        oldMessage()
+    }
+
+    /// The uses of members.
+    func members(_ shelf: inout Shelf) {
+        print(Shelf(closed: 1)) // closed: initializer
+        print(shelf.title) // closed: property
+        print(shelf.size) // closed: getter
+        shelf.size = 1 // closed: setter
+        shelf.width = 1 // closed: width
+        print(Shelf.shared) // closed: static property
+        print(shelf[1]) // closed: subscript
+        print(\Shelf.title) // closed: property
+        shelf.read() // closed: method
+        print(shelf + Shelf()) // closed: operator
+        shelf.write() // closed: extension
+        name(shelf) // closed: conformance
+        print(shelf.width)
+    }
+
+    /// The use of an enum case. Swift does not check a pattern such as `case .page`.
+    func cases() {
+        print(Entry.page(1)) // closed: case
+    }
+
+    /// The uses in code with its own scope.
+    func scopes() async {
+        closedWait() // closed: wait
+        let closure = { closedFunction() } // closed: function
+        func nested() -> Int { closedFunction() } // closed: function
+        defer { print(closedFunction()) } // closed: function
+        print(closure(), nested(), "\(closedFunction())") // closed: function
+        // The deployment target is later than this version, so the branch never runs.
+        if #unavailable(iOS 17) {
+            print(closedFunction()) // closed: function
+        }
+        #if !REMOVED
+            print(closedFunction()) // closed: function
+        #endif
+    }
+}

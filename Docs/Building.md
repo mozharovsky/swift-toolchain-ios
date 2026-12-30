@@ -310,6 +310,25 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/TypeSizes.cmake
 ```
 
+## Deprecated use check
+
+This check compiles `Tests/DiagnosticTests/DeprecatedUses.swift` with the packaged simulator compiler,
+with and without `-always-warn-deprecated-prefix`. It compiles the file seven times each way. The uses
+in the file are then in a type without an attribute, in a deprecated, an unavailable, and an obsoleted
+type, and in a type with `@diagnose` and each of its three behaviors. With the option, the compiler
+must report a warning at each marked line. All other diagnostics must be the same without it. A
+compiler without `AlwaysWarnDeprecated.patch` rejects the option. The check uses the inputs of the
+result builder check, and the same configuration registers it with CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/deprecated-use-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/DeprecatedUses.cmake
+```
+
 ## Completion row check
 
 This check completes in `Tests/CompletionTests/Rows.swift` with the packaged simulator compiler. It

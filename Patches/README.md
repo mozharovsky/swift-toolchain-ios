@@ -211,6 +211,15 @@ limit that fits its memory. Without the option, nothing changes.
 
 Swift has no such option. Keep the patch as long as an application passes it.
 
+`AlwaysWarnDeprecated.patch` applies to the result of `TypeSizeLimitOption.patch`. It adds the
+frontend option `-always-warn-deprecated-prefix`. The compiler then warns at each use of a declaration
+whose deprecation message starts with the text of the option. Swift omits the warning in a deprecated
+or unavailable declaration and lets `@diagnose` turn it off. An application that shows its own error
+for such a message needs the warning in each case. Without the option, nothing changes.
+
+The warning stays in the group `DeprecatedDeclaration`, so its text is the same as before. Swift has no
+such option. Keep the patch as long as an application passes it.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module
