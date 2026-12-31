@@ -1,4 +1,5 @@
 include("${CMAKE_CURRENT_LIST_DIR}/ArtifactHelpers.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/BridgeExports.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/VerifyNativeProfile.cmake")
 if(NOT EXISTS "${TOOLCHAIN_ARTIFACT_OUTPUT}/ArtifactManifest.json")
   message(FATAL_ERROR "Set TOOLCHAIN_ARTIFACT_OUTPUT to the prepared consumer artifact directory.")
@@ -81,25 +82,7 @@ foreach(index RANGE ${last})
       if(NOT actual_privacy STREQUAL expected_privacy)
         message(FATAL_ERROR "The compiler privacy declaration changed during packaging.")
       endif()
-      # ABI 2 consumers call the completion entry points and ABI 3 consumers also call
-      # annotation, so the bridge must export them.
-      execute_process(COMMAND xcrun nm -g -U -j "${binary}" OUTPUT_VARIABLE bridge_exports
-        COMMAND_ERROR_IS_FATAL ANY)
-      string(REPLACE "\n" ";" bridge_exports "${bridge_exports}")
-      set(required_exports _swift_compiler_abi_version _swift_compiler_frontend
-        _swift_compiler_autolink _swift_compiler_link _swift_compiler_release)
-      if(abi GREATER_EQUAL 2)
-        list(APPEND required_exports _swift_compiler_complete _swift_compiler_cancel_completion
-          _swift_compiler_reset_completion)
-      endif()
-      if(abi GREATER_EQUAL 3)
-        list(APPEND required_exports _swift_compiler_annotate)
-      endif()
-      foreach(symbol IN LISTS required_exports)
-        if(NOT symbol IN_LIST bridge_exports)
-          message(FATAL_ERROR "The compiler bridge does not export ${symbol}.")
-        endif()
-      endforeach()
+      toolchain_verify_bridge_exports("${binary}")
     endif()
     toolchain_inspect_library("${binary}")
     toolchain_verify_native_profile("${binary}")

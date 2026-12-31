@@ -28,6 +28,12 @@ if(APPLE)
 endif()
 set_target_properties(SwiftCompilerBridge PROPERTIES
   CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
+# The Swift and LLVM archives use default visibility. Without the list, the linker exports their
+# functions and keeps all code that they reach.
+target_link_options(SwiftCompilerBridge PRIVATE
+  "LINKER:-exported_symbols_list,${CMAKE_CURRENT_LIST_DIR}/ExportedSymbols.txt")
+set_property(TARGET SwiftCompilerBridge APPEND PROPERTY LINK_DEPENDS
+  "${CMAKE_CURRENT_LIST_DIR}/ExportedSymbols.txt")
 
 # A post-link manifest cannot silently bless a cache that packaging reads without a rebuild.
 add_custom_command(TARGET SwiftCompilerBridge POST_BUILD
