@@ -26,5 +26,5 @@ failures have different recovery contracts. LLVM fatal handlers do not generally
 into recoverable errors. Native cancellation and memory limits require their own validation.
 
 The host is an arm64 iOS device or an iOS Simulator on Apple silicon, with the deployment version in
-the lock file. The notes of each release say what was tested, and whether a device was part of it. The
-checks of this repository establish neither device support nor App Store approval.
+the lock file. Release notes report the tests of a release, and a release ran on a device only if its
+notes say so. The checks of this repository establish neither device support nor App Store approval.

@@ -23,7 +23,7 @@ It is the compiler of the [Swift project](https://github.com/swiftlang/swift) wi
 [patches](Patches/README.md). Some of them fix crashes and missing errors. Others remove what an iOS app
 can't use, such as starting other processes.
 
-The project is experimental. All releases so far are pre-releases.
+The project is experimental. All releases so far are pre-releases, and their notes say what was tested.
 
 ## What you can do with it
 
@@ -40,12 +40,13 @@ The project is experimental. All releases so far are pre-releases.
 
 Each [release](https://github.com/mozharovsky/swift-toolchain-ios/releases) has one ZIP archive for each
 framework. A Swift package can use the archives as binary targets, and `SHA256SUMS.txt` has their
-checksums. The frameworks run on an iPhone with iOS 18 or later and in the iOS Simulator on Apple
-silicon. Together they take about 94 MB on an iPhone.
+checksums. The frameworks are built for an iPhone with iOS 18 or later and for the iOS Simulator on
+Apple silicon. Together they take about 94 MB on an iPhone.
 
 The call takes the arguments of the Swift frontend:
 
 ```c
+#include <stdio.h>
 #include <SwiftCompilerBridge/SwiftCompilerBridge.h>
 
 const char *arguments[] = {
