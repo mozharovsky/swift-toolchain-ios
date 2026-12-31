@@ -139,6 +139,11 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// Compilers without this patch ignore `@_semantics("swiftui.requires_constant_range")`.
     /// Consumers that show the compiler's warnings to a user can require it.
     package let constantRangeWarningsPatchSHA256: String?
+    /// The identity of the errors for a function in `?:`, absent from releases before the patch.
+    ///
+    /// Without this patch, the compiler rejects `isActive ? open : nil` with an error that names
+    /// no reason. Consumers that show the compiler's errors to a user can require it.
+    package let ternaryFunctionErrorsPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -314,6 +319,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let constantRangeWarningsPatchSHA256 {
             try CompilerArtifact.validateChecksum(constantRangeWarningsPatchSHA256)
+        }
+        if let ternaryFunctionErrorsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(ternaryFunctionErrorsPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)

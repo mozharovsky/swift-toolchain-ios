@@ -264,6 +264,9 @@ builder check, and the same configuration registers one check for each file with
 - `MissingMembers` reads members that do not exist, before `?.`, before a call with an unwrapped
   argument, and in the initial value of a property with a wrapper. A compiler without
   `MissingMemberErrors.patch` reports that it failed to produce a diagnostic.
+- `TernaryFunctions` uses functions in `?:` where the context does not decide between two types. The
+  file also has the closures that the errors name. A compiler without `TernaryFunctionErrors.patch`
+  reports that it failed to produce a diagnostic.
 
 ```sh
 mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" -DTOOLCHAIN_TEST_FIXTURE=MissingMembers \

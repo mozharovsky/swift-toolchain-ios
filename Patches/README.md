@@ -228,6 +228,28 @@ The warnings differ from those of Xcode in one case. If the source only names a 
 initializer, as in `let run = printer.run`, Xcode adds a warning without a place. The patched compiler
 reports nothing there. Remove the patch when the pinned revision has the warning.
 
+`TernaryFunctionErrors.patch` applies to the same Swift revision and changes `ConstraintSystem.cpp`.
+In Swift 6 mode, the name of a function is `@Sendable`. In `isActive ? open : nil`, the type of the
+expression can then be `(@Sendable () -> Void)?` or the type that the context expects, such as
+`(() -> Void)?`. The solver finds a solution for each type and cannot choose, and the compiler reports
+"failed to produce diagnostic for expression". Swift's issue 78113 describes this case.
+
+The patch reports an error at the question mark. The error has one of two texts.
+
+- "write '{ open() }' instead of 'open'" has a fix-it if the closure only calls the function. If the
+  source names a variable or a member of another value, as in `store.move`, the closure reads that
+  value later than the name does. The error then has no fix-it. If the expression names several
+  functions, each of them has to become a closure.
+- "use 'if' and 'else'" stands where a closure does not help. A closure in `?:` is not `@Sendable` and
+  has no global actor, so it does not fit a context such as `(@MainActor () -> Void)?`. The error also
+  has this text if a closure cannot call the function. For example, the function is variadic, or it
+  belongs to the main actor and the closure does not. If the program has another mistake, the compiler
+  names it once `if` and `else` replace the expression.
+
+The program does not compile with or without the patch. Swift's main branch accepts these expressions
+with `-solver-enable-promote-supertypes`, which is off by default. Remove the patch when the pinned
+revision accepts them.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

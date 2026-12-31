@@ -15,7 +15,7 @@ function(toolchain_native_inputs output)
     Patches/CompletionResults.patch
     Patches/MissingMemberErrors.patch Patches/TypeSizeLimits.patch
     Patches/TypeSizeLimitOption.patch Patches/AlwaysWarnDeprecated.patch
-    Patches/ConstantRangeWarnings.patch
+    Patches/ConstantRangeWarnings.patch Patches/TernaryFunctionErrors.patch
     CMake/Profiles/RestrictedNative.cmake
     Sources/NativeProfile/BundledPluginPolicy.cpp Sources/NativeProfile/BundledPluginPolicy.h
     Sources/NativeProfile/SwiftToolchainPluginPolicy.h Sources/NativeProfile/module.modulemap
