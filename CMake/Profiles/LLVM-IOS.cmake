@@ -5,7 +5,13 @@ set(CMAKE_PROJECT_LLVM_INCLUDE "${TOOLCHAIN_REPOSITORY_ROOT}/CMake/IncludeAppleF
   CACHE FILEPATH "Volume-locality checks use Apple's resource metadata API." FORCE)
 
 set(CMAKE_MAKE_PROGRAM "${TOOLCHAIN_NINJA}" CACHE FILEPATH "The local Ninja executable." FORCE)
-set(CMAKE_BUILD_TYPE Release CACHE STRING "The libraries use optimization without debug information." FORCE)
+set(CMAKE_BUILD_TYPE Release CACHE STRING "The libraries are optimized and have no debug information." FORCE)
+# LLVM and Clang take more than half of the bridge. Swift's own libraries keep their speed options,
+# because they do most of the work of a compilation.
+foreach(language C CXX)
+  set(CMAKE_${language}_FLAGS_RELEASE "-Os -DNDEBUG"
+    CACHE STRING "LLVM and Clang are optimized for size." FORCE)
+endforeach()
 set(LLVM_PARALLEL_LINK_JOBS 1 CACHE STRING "Archive and executable links share one build slot." FORCE)
 set(CMAKE_SYSTEM_NAME iOS CACHE STRING "LLVM support libraries execute inside the iOS host." FORCE)
 set(CMAKE_OSX_SYSROOT ${TOOLCHAIN_APPLE_SDK} CACHE STRING "LLVM support libraries use the selected iOS SDK." FORCE)
