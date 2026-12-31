@@ -105,9 +105,15 @@ foreach(condition PLAIN DEPRECATED UNAVAILABLE OBSOLETED IGNORED WARNING ERROR S
     list(FILTER expected_here INCLUDE REGEX "^(${never_runs}): ")
     list(APPEND expected_here ${expected})
     list(SORT expected_here COMPARE NATURAL)
-    # The option replaces the other message of a declaration with two deprecations.
-    list(FILTER with_others EXCLUDE REGEX ":(${never_runs}):[0-9]+: .*: other: ")
-    list(FILTER without_others EXCLUDE REGEX ": other: ")
+    # The option replaces the other message of a declaration with two deprecations. In code that can
+    # never run, both builds report it.
+    set(kept "")
+    foreach(diagnostic IN LISTS without_others)
+      if(diagnostic MATCHES "\\.swift:(${never_runs}):" OR NOT diagnostic MATCHES ": other: ")
+        list(APPEND kept "${diagnostic}")
+      endif()
+    endforeach()
+    set(without_others "${kept}")
   endif()
   if(NOT with_closed STREQUAL expected_here)
     message(FATAL_ERROR "With ${condition}, the compiler reported \"${with_closed}\" instead of \
