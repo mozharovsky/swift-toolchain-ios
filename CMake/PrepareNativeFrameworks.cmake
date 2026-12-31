@@ -2,8 +2,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/ArtifactInputs.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/FoundationMacros.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ObservationMacros.cmake")
 set(TOOLCHAIN_FRAMEWORK_ROOT "${TOOLCHAIN_ARTIFACT_OUTPUT}/Frameworks/${TOOLCHAIN_SLICE}")
-set(TOOLCHAIN_PACKAGE_WORK "${TOOLCHAIN_ARTIFACT_OUTPUT}/Work/${TOOLCHAIN_SLICE}")
-file(MAKE_DIRECTORY "${TOOLCHAIN_FRAMEWORK_ROOT}" "${TOOLCHAIN_PACKAGE_WORK}")
+file(MAKE_DIRECTORY "${TOOLCHAIN_FRAMEWORK_ROOT}")
 if(NOT EXISTS "${TOOLCHAIN_MACRO_OUTPUT}/libSwiftInProcPluginServer.dylib")
   message(FATAL_ERROR "Run BuildMacros.cmake before packaging compiler artifacts.")
 endif()
@@ -62,6 +61,4 @@ toolchain_framework_module("${TOOLCHAIN_FRAMEWORK_ROOT}/SwiftCompilerBridge.fram
 file(COPY_FILE
   "${TOOLCHAIN_REPOSITORY_ROOT}/Resources/SwiftCompilerBridge/PrivacyInfo.xcprivacy"
   "${TOOLCHAIN_FRAMEWORK_ROOT}/SwiftCompilerBridge.framework/PrivacyInfo.xcprivacy")
-include("${CMAKE_CURRENT_LIST_DIR}/PrepareSDK.cmake")
-list(APPEND names SwiftCompilerSDK)
 include("${CMAKE_CURRENT_LIST_DIR}/PrepareMacroSDK.cmake")

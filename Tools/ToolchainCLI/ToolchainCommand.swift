@@ -11,7 +11,6 @@ struct ToolchainCommand: ParsableCommand {
             VerifyCommand.self,
             VerifyArtifactManifestCommand.self,
             CheckLibrarySizesCommand.self,
-            PayloadCodecCommand.self,
             CheckCommitCommand.self,
             CheckHistoryCommand.self,
             CheckRepositoryCommand.self,

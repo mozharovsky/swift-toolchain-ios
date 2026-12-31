@@ -45,7 +45,7 @@ function(toolchain_native_compiler_identity output)
 endfunction()
 
 if(NOT TOOLCHAIN_PROGRAM_TARGET STREQUAL "wasm32-unknown-wasip1")
-  message(FATAL_ERROR "The current recipes package the WASM SDK for wasm32-unknown-wasip1.")
+  message(FATAL_ERROR "The lock file must keep the program target wasm32-unknown-wasip1.")
 endif()
 
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/DisableImmediateExecution.patch"

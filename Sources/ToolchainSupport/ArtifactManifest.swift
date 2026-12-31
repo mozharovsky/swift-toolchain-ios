@@ -169,16 +169,15 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// Releases before the compiler was recorded omit it. Consumers can compare it when two
     /// releases differ in size or behavior without a source change.
     package let nativeCompiler: String?
-    /// The optimized compiler-rt builtins archive that replaces the SDK's copy in both slices.
+    /// The optimized compiler-rt builtins archive in the WASM SDK of a release.
     ///
-    /// Releases before the producer rebuilt these builtins omit the record and ship the SDK's
-    /// unoptimized archive. Consumers can compare its digest with the archive in their payload.
+    /// Only earlier releases contain that SDK. The first of them omit the record, because they have
+    /// the unoptimized archive.
     package let guestBuiltins: GuestBuiltins?
-    /// The patched FoundationEssentials archive that replaces the SDK's copy in both slices.
+    /// The patched FoundationEssentials archive in the WASM SDK of a release.
     ///
-    /// Releases before the locale patch omit the record and ship the SDK's original archive, whose
-    /// guest locale is always `en_001`. Consumers can compare its digest with the archive in their
-    /// payload.
+    /// Only earlier releases contain that SDK. The first of them omit the record, because they have
+    /// the original archive, where the current locale is always `en_001`.
     package let guestFoundation: GuestFoundation?
     /// Complete source and SDK identities remain available after archives leave the build tree.
     package let inputs: ToolchainConfiguration
@@ -337,7 +336,6 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         let required = [
             "SwiftCompilerBridge",
-            "SwiftCompilerSDK",
             "SwiftInProcPluginServer",
             "_CompilerSwiftLibraryPluginProvider",
             "ObservationMacros",
@@ -345,7 +343,7 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         ]
         guard Set(required).isSubset(of: Set(names)) else {
             throw .invalidArtifact(
-                "Include the compiler, SDK, macro server, and standard macro libraries.",
+                "Include the compiler, macro server, and standard macro libraries.",
             )
         }
         // Releases before the Foundation macros neither pin swift-foundation nor ship the plugin.

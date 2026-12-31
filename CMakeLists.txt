@@ -289,23 +289,6 @@ if(BUILD_TESTING)
         -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ExistentialMetatypeCasts.cmake")
     set_tests_properties(ExistentialMetatypeCasts PROPERTIES TIMEOUT 300)
   endif()
-  add_test(NAME GuestBuiltins
-    COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-      "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/guest-builtins-tests"
-      -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/GuestBuiltins.cmake")
-  add_test(NAME GuestFoundation
-    COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-      "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/guest-foundation-tests"
-      -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/GuestFoundation.cmake")
-  add_test(NAME PayloadCodecToolchain
-    COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-      "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/payload-codec-tests"
-      -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/PayloadCodec.cmake")
-  set_tests_properties(PayloadCodecToolchain PROPERTIES TIMEOUT 20)
-  add_test(NAME PayloadEncoding
-    COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-      "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/payload-encoding-tests"
-      -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/PayloadEncoding.cmake")
   add_test(NAME ProducerCacheManifest
     COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
       "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cache-manifest-tests"

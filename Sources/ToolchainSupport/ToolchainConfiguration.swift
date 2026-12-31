@@ -1,6 +1,6 @@
 package import Foundation
 
-/// Reviewed build inputs that separate the compiler's iOS host from the packaged WASM SDK.
+/// Reviewed build inputs that separate the compiler's iOS host from the recorded WASM SDK.
 package struct ToolchainConfiguration: Codable, Equatable, Sendable {
     /// Commands reject unknown schemas rather than infer new build semantics.
     package let schemaVersion: Int
@@ -8,11 +8,12 @@ package struct ToolchainConfiguration: Codable, Equatable, Sendable {
     package let swiftVersion: String
     /// Native compiler libraries run on this platform and deployment floor.
     package let compilerHost: String
-    /// The target of the packaged WASM SDK. The compiler itself emits only arm64 objects.
+    /// The target of the recorded WASM SDK. The compiler itself emits only arm64 objects.
     package let programTarget: String
     /// Each source checkout is identified independently of its mutable release tag.
     package let sources: [UpstreamSource]
-    /// The guest SDK supplies compiler input data rather than native host frameworks.
+    /// The identity of the WASM SDK of the same Swift release. No recipe downloads it, but
+    /// consumers read it in the manifest.
     package let sdk: SDKArchive
 
     /// The verify command reads this file without downloading or compiling an upstream project.
