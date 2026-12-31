@@ -4,7 +4,7 @@ ToolchainCLI provides the `toolchain` maintenance executable. ArgumentParser val
 input. The commands inspect the toolchain lock file, commit messages, and Git's source inventory.
 Native compiler production and release publication use separate commands outside this executable.
 
-`verify` validates source and SDK identities. `check-commit-message` reads Git's message file.
+`verify` validates the source identities. `check-commit-message` reads Git's message file.
 `check-history` consumes complete NUL-separated commit messages. An empty stream succeeds because
 the selected Git range may contain only exempt merge commits. Empty commit records still fail the
 message policy. `Scripts/check-history.sh` selects

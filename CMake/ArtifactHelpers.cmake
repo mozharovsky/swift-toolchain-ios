@@ -51,7 +51,7 @@ function(toolchain_validate_name name)
   endif()
 endfunction()
 
-# A framework records its deployment floor independently of the guest SDK target.
+# A framework records its deployment floor independently of the target of a program.
 function(toolchain_framework_plist framework name)
   toolchain_validate_name("${name}")
   string(REGEX REPLACE "[^A-Za-z0-9]" "" identifier "${name}")

@@ -117,6 +117,6 @@ toolchain_native_stage(swift-ios "${TOOLCHAIN_SWIFT_SOURCE}" SwiftIOS SwiftCompi
 add_dependencies(swift-ios source-swift source-swift-syntax source-string-processing cmark-ios)
 add_custom_target(toolchain-compiler DEPENDS swift-ios)
 
-message(STATUS "Compiler host ${TOOLCHAIN_COMPILER_HOST}. Program target ${TOOLCHAIN_PROGRAM_TARGET}.")
+message(STATUS "Compiler host ${TOOLCHAIN_COMPILER_HOST}.")
 message(STATUS "Native build root ${TOOLCHAIN_BUILD_ROOT}")
 message(STATUS "Compiler production is explicit. Build toolchain-compiler only with a resource budget.")

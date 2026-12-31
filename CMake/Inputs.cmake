@@ -4,7 +4,6 @@ file(READ "${TOOLCHAIN_LOCK_FILE}" TOOLCHAIN_INPUTS)
 string(JSON TOOLCHAIN_SCHEMA GET "${TOOLCHAIN_INPUTS}" schemaVersion)
 string(JSON TOOLCHAIN_SWIFT_VERSION GET "${TOOLCHAIN_INPUTS}" swiftVersion)
 string(JSON TOOLCHAIN_COMPILER_HOST GET "${TOOLCHAIN_INPUTS}" compilerHost)
-string(JSON TOOLCHAIN_PROGRAM_TARGET GET "${TOOLCHAIN_INPUTS}" programTarget)
 if(NOT TOOLCHAIN_SCHEMA EQUAL 1)
   message(FATAL_ERROR "The native recipes require toolchain input schema 1.")
 endif()
@@ -43,10 +42,6 @@ function(toolchain_native_compiler_identity output)
   string(REGEX REPLACE "\n.*" "" version "${version}")
   set(${output} "${version}" PARENT_SCOPE)
 endfunction()
-
-if(NOT TOOLCHAIN_PROGRAM_TARGET STREQUAL "wasm32-unknown-wasip1")
-  message(FATAL_ERROR "The lock file must keep the program target wasm32-unknown-wasip1.")
-endif()
 
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/DisableImmediateExecution.patch"
   TOOLCHAIN_PATCH_SHA256)

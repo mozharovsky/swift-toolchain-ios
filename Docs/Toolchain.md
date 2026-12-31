@@ -4,10 +4,9 @@ This repository builds the Swift frontend and the AArch64 backend of LLVM as lib
 iOS application. The compiler writes arm64 Mach-O objects for iOS targets. A release contains no SDK
 modules for that target, and the compiler does not link its objects.
 
-`Toolchain.lock.json` pins source commits. It also names the official WASM SDK of the same Swift
-release. That record remains from the releases that wrote WebAssembly, and no recipe downloads the
-SDK. The verifier checks both identities and the target relationship. CMake owns source preparation,
-native builds, and the packaging of the archives. Publication is a separate step.
+`Toolchain.lock.json` pins the Swift release, the compiler host, and the source commits with the
+digests of their archives. The verifier checks these records. CMake owns source preparation, native
+builds, and the packaging of the archives. Publication is a separate step.
 
 ## Producer and consumer
 
