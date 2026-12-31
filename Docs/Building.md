@@ -267,6 +267,9 @@ builder check, and the same configuration registers one check for each file with
 - `TernaryFunctions` uses functions in `?:` where the context does not decide between two types. The
   file also has the closures that the errors name. A compiler without `TernaryFunctionErrors.patch`
   reports that it failed to produce a diagnostic.
+- `NumberConversions` mixes integers and floating-point numbers in calls of functions with one form
+  for each. A compiler without `NumberConversionErrors.patch` names the floating-point number or
+  reports that no form matches.
 
 ```sh
 mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" -DTOOLCHAIN_TEST_FIXTURE=MissingMembers \

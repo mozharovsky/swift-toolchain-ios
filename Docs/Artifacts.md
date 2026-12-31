@@ -233,6 +233,10 @@ The manifest records `ternaryFunctionErrorsPatchSHA256` for the errors of
 `TernaryFunctionErrors.patch`. Manifests from earlier releases omit it. Their compilers report "failed
 to produce diagnostic for expression" for some uses of a function in `?:`.
 
+The manifest records `numberConversionErrorsPatchSHA256` for the errors of
+`NumberConversionErrors.patch`. Manifests from earlier releases omit it. If a call mixes integers and
+floating-point numbers, the errors of their compilers can suggest a conversion to `Int`.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts

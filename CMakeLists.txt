@@ -237,7 +237,7 @@ if(BUILD_TESTING)
         "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
         "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
         -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ResultBuilderClosures.cmake")
-    foreach(fixture WeakMembers MissingMembers TernaryFunctions)
+    foreach(fixture WeakMembers MissingMembers TernaryFunctions NumberConversions)
       add_test(NAME "${fixture}"
         COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
           "-DTOOLCHAIN_TEST_FIXTURE=${fixture}"
@@ -285,7 +285,7 @@ if(BUILD_TESTING)
     set_tests_properties(Arm64Objects AnnotationLocations ObjectiveCMethods
       ObjectiveCAsyncMethods ObjectiveCGenericCasts ResultBuilderClosures IndirectArguments
       InlinedCallFiles WeakMembers MissingMembers TypeSizes DeprecatedUses ConstantRanges
-      TernaryFunctions CompletionRows BuildReferences
+      TernaryFunctions NumberConversions CompletionRows BuildReferences
       PROPERTIES TIMEOUT 300)
     add_test(NAME ExistentialMetatypeCasts
       COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
