@@ -251,8 +251,9 @@ consumer update its own native macro library without rebuilding the compiler or 
 inputs in the application.
 
 Earlier releases also contain the framework `SwiftCompilerSDK` with the open WASM SDK. Manifests up
-to `v0.1.0-alpha.28` name the target and the SDK of a WebAssembly program in `programTarget` and in
-`inputs`. `verify-artifact-manifest` ignores these fields.
+to `v0.1.0-alpha.28` name the target and the SDK of a WebAssembly program.
+`verify-artifact-manifest` ignores the fields `programTarget`, `inputs.programTarget`, and
+`inputs.sdk`.
 
 `Licenses/NativeNotices.json` records additional license text selected from pinned native source
 files. These entries include the xxHash, regular-expression, and Unicode conversion notices within
