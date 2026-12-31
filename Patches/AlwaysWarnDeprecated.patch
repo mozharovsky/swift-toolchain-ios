@@ -1,12 +1,16 @@
 A library can give an explanation in a deprecation message, and an application that embeds the
 compiler can turn that warning into its own error. The compiler omits the warning inside a declaration
-that is deprecated or unavailable. `@diagnose(DeprecatedDeclaration, as: ignored)` turns it off, too.
-The author of the program then sees no explanation.
+that is itself deprecated. `@diagnose(DeprecatedDeclaration, as: ignored)` turns it off, too. The
+author of the program then sees no explanation.
 
 This patch adds the frontend option `-always-warn-deprecated-prefix`. If the deprecation message of a
 declaration starts with the text of the option, the compiler warns at each use that it checks. The
 place of the use and `@diagnose` have no effect on this warning. Other deprecations keep their rules,
 and without the option nothing changes.
+
+The option also changes nothing in code that can never run with the deployment target, such as the
+`else` of `if #available(iOS 17, *)` or an unavailable function. Many correct programs keep old code
+there, and the optimizer removes most of it.
 
 Origin: written for this repository. It applies to the result of TypeSizeLimitOption.patch.
 
@@ -105,12 +109,15 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
        Args.hasFlag(OPT_enable_nskeyedarchiver_diagnostics,
 --- a/lib/Sema/TypeCheckAvailability.cpp
 +++ b/lib/Sema/TypeCheckAvailability.cpp
-@@ -1139,10 +1139,51 @@ static bool diagnosePotentialUnavailability(
+@@ -1139,6 +1139,79 @@ static bool diagnosePotentialUnavailability(
    return true;
  }
  
-+std::optional<SemanticAvailableAttr>
-+swift::getAlwaysWarnedDeprecation(const Decl *D) {
++/// Returns the deprecation of the declaration, or of the extension that
++/// declares it, whose message starts with the text of
++/// -always-warn-deprecated-prefix.
++static std::optional<SemanticAvailableAttr>
++getDeprecationWithPrefix(const Decl *D) {
 +  auto &Ctx = D->getASTContext();
 +  StringRef Prefix = Ctx.LangOpts.AlwaysWarnDeprecatedPrefix;
 +  if (Prefix.empty())
@@ -142,27 +149,61 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
 +  }
 +
 +  if (auto *ED = dyn_cast<ExtensionDecl>(D->getDeclContext()))
-+    return getAlwaysWarnedDeprecation(ED);
++    return getDeprecationWithPrefix(ED);
 +
 +  return std::nullopt;
++}
++
++/// Returns true if code with this availability can never run with the
++/// deployment target. It is in an unavailable declaration, or in a branch of an
++/// availability check that is never taken.
++static bool canNeverRun(const AvailabilityContext &Availability) {
++  return Availability.isUnavailable() ||
++         Availability.getPlatformRange().isKnownUnreachable();
++}
++
++std::optional<SemanticAvailableAttr>
++swift::getAlwaysWarnedDeprecation(const Decl *D,
++                                  const AvailabilityContext &UseAvailability) {
++  auto Attr = getDeprecationWithPrefix(D);
++  if (!Attr || canNeverRun(UseAvailability))
++    return std::nullopt;
++
++  return Attr;
++}
++
++std::optional<SemanticAvailableAttr>
++swift::getAlwaysWarnedWitnessDeprecation(const ValueDecl *Witness,
++                                         const DeclContext *ConformanceDC) {
++  auto Attr = getDeprecationWithPrefix(Witness);
++  if (!Attr)
++    return std::nullopt;
++
++  auto *Conformer = ConformanceDC->getInnermostDeclarationDeclContext();
++  if (canNeverRun(AvailabilityContext::forDeclSignature(Conformer)))
++    return std::nullopt;
++
++  return Attr;
 +}
 +
  /// Returns the availability attribute indicating deprecation of the
  /// declaration is deprecated or null otherwise.
  static std::optional<SemanticAvailableAttr> getDeprecated(const Decl *D) {
-   auto &Ctx = D->getASTContext();
-+  if (auto Attr = getAlwaysWarnedDeprecation(D))
-+    return Attr;
-+
-   if (auto Attr = D->getDeprecatedAttr())
-     return Attr;
- 
-@@ -1577,20 +1618,22 @@ static void diagnoseIfDeprecated(SourceRange ReferenceRange,
+@@ -1572,16 +1645,18 @@ static void diagnoseIfDeprecated(SourceRange ReferenceRange,
+                                  const ExportContext &Where,
+                                  const ValueDecl *DeprecatedDecl,
+                                  const Expr *Call) {
+-  auto Attr = getDeprecated(DeprecatedDecl);
++  auto Availability = Where.getAvailability();
++  auto Attr = getAlwaysWarnedDeprecation(DeprecatedDecl, Availability);
++  bool AlwaysWarn = Attr.has_value();
++  if (!Attr)
++    Attr = getDeprecated(DeprecatedDecl);
+   if (!Attr)
      return;
  
-   auto Availability = Where.getAvailability();
-+  bool AlwaysWarn = getAlwaysWarnedDeprecation(DeprecatedDecl).has_value();
- 
+-  auto Availability = Where.getAvailability();
+-
    // We match the behavior of clang to not report deprecation warnings
    // inside declarations that are themselves deprecated on all deployment
    // targets.
@@ -171,19 +212,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
      return;
  
    // Skip diagnosing deprecated types in unavailable contexts.
--  if (Availability.isUnavailable() && isa<TypeDecl>(DeprecatedDecl))
-+  if (Availability.isUnavailable() && isa<TypeDecl>(DeprecatedDecl) &&
-+      !AlwaysWarn)
-     return;
- 
-   auto *ReferenceDC = Where.getDeclContext();
-   auto &Context = ReferenceDC->getASTContext();
--  if (!Context.LangOpts.DisableAvailabilityChecking) {
-+  if (!Context.LangOpts.DisableAvailabilityChecking && !AlwaysWarn) {
-     if (Availability.getPlatformRange().isKnownUnreachable()) {
-       // Suppress a deprecation warning if the availability checking machinery
-       // thinks the reference program location will not execute on any
-@@ -1628,7 +1671,8 @@ static void diagnoseIfDeprecated(SourceRange ReferenceRange,
+@@ -1628,7 +1703,8 @@ static void diagnoseIfDeprecated(SourceRange ReferenceRange,
                    DeprecatedDecl, Attr->isPlatformSpecific(), Domain,
                    DeprecatedRange.hasMinimumVersion(), DeprecatedRange,
                    EncodedMessage.Message)
@@ -193,12 +222,21 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
    } else {
      unsigned rawReplaceKind = static_cast<unsigned>(
          replacementDeclKind.value_or(ReplacementDeclKind::None));
-@@ -1660,17 +1704,18 @@ static bool diagnoseIfDeprecated(SourceLoc loc,
+@@ -1655,16 +1731,18 @@ static bool diagnoseIfDeprecated(SourceLoc loc,
+                                  const RootProtocolConformance *rootConf,
+                                  const ExtensionDecl *ext,
+                                  const ExportContext &where) {
+-  auto attr = getDeprecated(ext);
++  auto availability = where.getAvailability();
++  auto attr = getAlwaysWarnedDeprecation(ext, availability);
++  bool alwaysWarn = attr.has_value();
++  if (!attr)
++    attr = getDeprecated(ext);
+   if (!attr)
      return false;
  
-   auto availability = where.getAvailability();
-+  bool alwaysWarn = getAlwaysWarnedDeprecation(ext).has_value();
- 
+-  auto availability = where.getAvailability();
+-
    // We match the behavior of clang to not report deprecation warnings
    // inside declarations that are themselves deprecated on all deployment
    // targets.
@@ -207,14 +245,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
      return false;
    }
  
-   auto *dc = where.getDeclContext();
-   auto &ctx = dc->getASTContext();
--  if (!ctx.LangOpts.DisableAvailabilityChecking) {
-+  if (!ctx.LangOpts.DisableAvailabilityChecking && !alwaysWarn) {
-     if (availability.getPlatformRange().isKnownUnreachable()) {
-       // Suppress a deprecation warning if the availability checking machinery
-       // thinks the reference program location will not execute on any
-@@ -1701,7 +1746,8 @@ static bool diagnoseIfDeprecated(SourceLoc loc,
+@@ -1701,7 +1779,8 @@ static bool diagnoseIfDeprecated(SourceLoc loc,
                  attr->isPlatformSpecific(), domain,
                  deprecatedRange.hasMinimumVersion(), deprecatedRange,
                  encodedMessage.Message)
@@ -224,7 +255,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
    return true;
  }
  
-@@ -3056,6 +3102,16 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
+@@ -3056,6 +3135,18 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
    if (isa<GenericTypeParamDecl>(D))
      return false;
  
@@ -233,15 +264,17 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
 +
 +  // The checks below can end before the one for deprecation. A deprecation that
 +  // is always reported therefore comes first.
-+  bool isAlwaysWarned = getAlwaysWarnedDeprecation(D).has_value();
++  auto availability = Where.getAvailability();
++  bool isAlwaysWarned = getAlwaysWarnedDeprecation(D, availability).has_value();
 +  if (isAlwaysWarned &&
-+      !(accessor && getAlwaysWarnedDeprecation(accessor->getStorage())))
++      !(accessor &&
++        getAlwaysWarnedDeprecation(accessor->getStorage(), availability)))
 +    diagnoseIfDeprecated(R, Where, D, call);
 +
    if (R.isValid()) {
      if (TypeChecker::diagnoseInlinableDeclRefAccess(R.Start, D, Where))
        return true;
-@@ -3064,9 +3120,6 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
+@@ -3064,9 +3155,6 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
        return true;
    }
  
@@ -251,7 +284,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
    if (accessor) {
      // If the property/subscript is unconditionally unavailable, don't bother
      // with any of the rest of this.
-@@ -3098,7 +3151,7 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
+@@ -3098,7 +3186,7 @@ bool swift::diagnoseDeclAvailability(const ValueDecl *D, SourceRange R,
        accessor && getDeprecated(accessor->getStorage());
  
    // Diagnose for deprecation
@@ -262,15 +295,26 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
    // A reference to a compatibility memberwise initializer should be diagnosed
 --- a/lib/Sema/TypeCheckAvailability.h
 +++ b/lib/Sema/TypeCheckAvailability.h
-@@ -238,6 +238,12 @@ diagnoseConformanceAvailability(SourceLoc loc,
+@@ -238,6 +238,23 @@ diagnoseConformanceAvailability(SourceLoc loc,
                                  bool warnIfConformanceUnavailablePreSwift6 = false,
                                  bool preconcurrency = false);
  
 +/// Returns the deprecation of the declaration, or of the extension that
 +/// declares it, whose message starts with the text of
-+/// -always-warn-deprecated-prefix. The compiler then warns at each use, also
++/// -always-warn-deprecated-prefix. The compiler then warns at the use, also
 +/// where it omits other deprecation warnings.
-+std::optional<SemanticAvailableAttr> getAlwaysWarnedDeprecation(const Decl *D);
++///
++/// The result is empty if the use is in code that can never run with the
++/// deployment target. The optimizer removes most of this code, so a program
++/// with a use there can work. The ordinary rules decide about the warning.
++std::optional<SemanticAvailableAttr>
++getAlwaysWarnedDeprecation(const Decl *D,
++                           const AvailabilityContext &UseAvailability);
++
++/// Returns the same for a default implementation that a conformance uses.
++std::optional<SemanticAvailableAttr>
++getAlwaysWarnedWitnessDeprecation(const ValueDecl *Witness,
++                                  const DeclContext *ConformanceDC);
 +
  /// Diagnose uses of unavailable declarations. Returns true if a diagnostic
  /// was emitted.
@@ -287,7 +331,7 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
        getDefaultImplementationKind(match.Witness, requirement);
 +  if (defaultImplKind != DefaultImplementationKind::None &&
 +      defaultImplKind != DefaultImplementationKind::Opaque &&
-+      getAlwaysWarnedDeprecation(match.Witness))
++      getAlwaysWarnedWitnessDeprecation(match.Witness, DC))
 +    return RequirementCheck(CheckKind::DefaultWitnessDeprecated);
 +
 +  // Warn about deprecated default implementations if the requirement is
@@ -295,12 +339,13 @@ Origin: written for this repository. It applies to the result of TypeSizeLimitOp
    if (defaultImplKind != DefaultImplementationKind::None &&
        match.Witness->isDeprecated() && !requirement->isDeprecated()) {
      auto conformanceContext = AvailabilityContext::forDeclSignature(DC->getInnermostDeclarationDeclContext());
-@@ -4810,11 +4815,14 @@ ConformanceChecker::resolveWitnessViaLookup(ValueDecl *requirement) {
+@@ -4810,11 +4815,15 @@ ConformanceChecker::resolveWitnessViaLookup(ValueDecl *requirement) {
              auto &ctx = witness->getASTContext();
              auto &diags = ctx.Diags;
              SourceLoc diagLoc = getLocForDiagnosingWitness(conformance, witness);
 -            auto attr = witness->getDeprecatedAttr();
-+            auto alwaysWarned = getAlwaysWarnedDeprecation(witness);
++            auto alwaysWarned = getAlwaysWarnedWitnessDeprecation(
++                witness, conformance->getDeclContext());
 +            auto attr = alwaysWarned ? alwaysWarned
 +                                     : witness->getDeprecatedAttr();
              EncodedDiagnosticMessage EncodedMessage(attr->getMessage());

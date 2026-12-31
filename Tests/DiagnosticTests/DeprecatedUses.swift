@@ -2,6 +2,10 @@
 // the text `closed: `. The compiler must report a warning at each line with a comment that starts
 // with this text, and no other one whose message starts with it. The deprecations whose message
 // starts with `old: ` must look as in a build without the option.
+//
+// The option has no effect in code that can never run. If the type with the uses is unavailable or
+// obsoleted, all diagnostics are therefore the same without the option. So are the ones at a line
+// with the comment `never runs`.
 
 // MARK: Closed declarations
 
@@ -281,12 +285,95 @@ struct Uses: ClosedReader { // closed: protocol
         func nested() -> Int { closedFunction() } // closed: function
         defer { print(closedFunction()) } // closed: function
         print(closure(), nested(), "\(closedFunction())") // closed: function
-        // The deployment target is later than this version, so the branch never runs.
-        if #unavailable(iOS 17) {
-            print(closedFunction()) // closed: function
-        }
         #if !REMOVED
             print(closedFunction()) // closed: function
         #endif
     }
+
+    /// The uses in branches for a version that is later than the deployment target. They can run.
+    func laterVersions(_ flag: Bool) {
+        if #available(iOS 100, *) {
+            print(closedFunction()) // closed: function
+        } else {
+            print(closedFunction()) // closed: function
+        }
+        if #unavailable(iOS 100) {
+            print(closedFunction()) // closed: function
+        }
+        if #available(iOS 17, *), flag {
+            print(closedFunction()) // closed: function
+        } else {
+            print(closedFunction()) // closed: function
+        }
+        guard #available(iOS 100, *) else {
+            print(closedFunction()) // closed: function
+            return
+        }
+        print(closedFunction()) // closed: function
+    }
+
+    /// The uses in branches for a version that is earlier than the deployment target.
+    func earlierVersions() {
+        if #available(iOS 17, *) {
+            print(closedFunction()) // closed: function
+        } else {
+            print(closedFunction()) // never runs
+            print(ClosedShelf.self) // never runs
+            let closure = { closedFunction() } // never runs
+            func nested() -> Int { closedFunction() } // never runs
+            struct Adopter: Reader {} // never runs
+            print(closure(), nested(), Adopter.self)
+            name(Shelf()) // never runs
+        }
+        if #unavailable(iOS 17) {
+            print(closedFunction()) // never runs
+        }
+        while #unavailable(iOS 17) {
+            print(closedFunction()) // never runs
+        }
+        // The star stands for iOS, so the condition is always true.
+        if #available(macOS 14, *) {
+            print(closedFunction()) // closed: function
+        } else {
+            print(closedFunction()) // never runs
+        }
+        guard #available(iOS 17, *) else {
+            print(closedFunction()) // never runs
+            return
+        }
+        print(closedFunction()) // closed: function
+    }
+
+    /// The uses in a branch that the outer condition or the declaration rules out.
+    @available(iOS 100, *)
+    func nestedVersions() {
+        print(closedFunction()) // closed: function
+        if #unavailable(iOS 50) {
+            print(closedFunction()) // never runs
+        }
+        guard #available(iOS 100, *) else {
+            print(closedFunction()) // never runs
+            return
+        }
+    }
+
+    /// The uses in an unavailable method.
+    @available(*, unavailable)
+    func removed(_: ClosedShelf) { // never runs
+        print(closedFunction()) // never runs
+        print(ClosedShelf.self) // never runs
+        closedTwice() // never runs
+    }
+
+    /// The uses in a method that is deprecated and obsoleted before the deployment target.
+    @available(iOS, introduced: 13, deprecated: 15, obsoleted: 17)
+    func replaced() {
+        print(closedFunction()) // never runs
+        func nested() { closedVersion() } // never runs
+        nested()
+    }
+
+    /// The use in an unavailable type.
+    @available(*, unavailable)
+    struct RemovedAdopter: Reader, Writer {} // never runs
 }

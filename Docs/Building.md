@@ -303,7 +303,8 @@ type, and in a type with `@diagnose` and each of its three behaviors. The last b
 
 With the option, the compiler must report a warning at each marked line. All other diagnostics must be
 the same without it, with one exception. If a declaration has two deprecations, only the build without
-the option can report the other message.
+the option can report the other message. The option must change nothing in an unavailable or obsoleted
+type, and nothing at the lines that never run.
 
 A compiler without `AlwaysWarnDeprecated.patch` rejects the option. The check uses the inputs of the
 result builder check, and the same configuration registers it with CTest.
