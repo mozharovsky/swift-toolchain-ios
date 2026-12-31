@@ -225,6 +225,10 @@ of `AlwaysWarnDeprecated.patch`. Manifests from earlier releases omit it. Their 
 option. With `v0.1.0-alpha.27`, the option also warns in code that can never run with the deployment
 target.
 
+The manifest records `constantRangeWarningsPatchSHA256` for the warnings of
+`ConstantRangeWarnings.patch`. Manifests from earlier releases omit it. Their compilers do not warn
+about a range that can change.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts

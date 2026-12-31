@@ -133,6 +133,12 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// Compilers without this patch reject the option as an unknown argument. Consumers that pass
     /// it must require this value.
     package let alwaysWarnDeprecatedPatchSHA256: String?
+    /// The identity of the warnings for ranges that can change, absent from releases before the
+    /// patch.
+    ///
+    /// Compilers without this patch ignore `@_semantics("swiftui.requires_constant_range")`.
+    /// Consumers that show the compiler's warnings to a user can require it.
+    package let constantRangeWarningsPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -305,6 +311,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let alwaysWarnDeprecatedPatchSHA256 {
             try CompilerArtifact.validateChecksum(alwaysWarnDeprecatedPatchSHA256)
+        }
+        if let constantRangeWarningsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(constantRangeWarningsPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)

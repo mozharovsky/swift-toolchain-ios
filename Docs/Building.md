@@ -318,6 +318,25 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/DeprecatedUses.cmake
 ```
 
+## Constant range check
+
+This check compiles `Tests/DiagnosticTests/ConstantRanges.swift` with the packaged simulator
+compiler. The file calls functions that require a constant range. A comment with `^` marks the place
+of each warning. The compiler must report these warnings at the marked lines and columns, and
+nothing else. The compiler of Xcode 27.2 reports the same places and texts.
+
+A compiler without `ConstantRangeWarnings.patch` reports no warning. The check uses the inputs of
+the result builder check, and the same configuration registers it with CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/constant-range-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/ConstantRanges.cmake
+```
+
 ## Completion row check
 
 This check completes in `Tests/CompletionTests/Rows.swift` with the packaged simulator compiler. It

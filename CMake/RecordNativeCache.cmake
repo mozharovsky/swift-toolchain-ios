@@ -40,6 +40,8 @@ file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/TypeSizeLimitOption.patch"
   type_size_option_patch_hash)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/AlwaysWarnDeprecated.patch"
   always_warn_patch_hash)
+file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/ConstantRangeWarnings.patch"
+  constant_ranges_patch_hash)
 string(JSON manifest SET "${manifest}" configurationSHA256 "\"${configuration_hash}\"")
 string(JSON manifest SET "${manifest}" frontendPatchSHA256 "\"${patch_hash}\"")
 string(JSON manifest SET "${manifest}" filesystemMetadataPatchSHA256 "\"${metadata_patch_hash}\"")
@@ -74,6 +76,8 @@ string(JSON manifest SET "${manifest}" typeSizeLimitOptionPatchSHA256
   "\"${type_size_option_patch_hash}\"")
 string(JSON manifest SET "${manifest}" alwaysWarnDeprecatedPatchSHA256
   "\"${always_warn_patch_hash}\"")
+string(JSON manifest SET "${manifest}" constantRangeWarningsPatchSHA256
+  "\"${constant_ranges_patch_hash}\"")
 # The receipt names the compiler that built the bridge stage, which the artifact manifest repeats.
 if(NOT TOOLCHAIN_NATIVE_COMPILER MATCHES "^AppleClang [0-9]+(\\.[0-9]+)*$")
   message(FATAL_ERROR "The native libraries must be built with the selected Xcode's clang.")
