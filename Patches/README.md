@@ -214,8 +214,10 @@ Swift has no such option. Keep the patch as long as an application passes it.
 `AlwaysWarnDeprecated.patch` applies to the result of `TypeSizeLimitOption.patch`. It adds the
 frontend option `-always-warn-deprecated-prefix`. The compiler then warns at each use of a declaration
 whose deprecation message starts with the text of the option. Swift omits the warning in a deprecated
-or unavailable declaration and lets `@diagnose` turn it off. An application that shows its own error
-for such a message needs the warning in each case. Without the option, nothing changes.
+declaration and lets `@diagnose` turn it off. An application that shows its own error for such a
+message needs the warning in each case. Without the option, nothing changes. The option also changes
+nothing in code that can never run with the deployment target, because a program with old code there
+can work.
 
 The compiler warns only at uses that Swift checks. For example, it reports no override and no pattern
 that matches an enum case. `-suppress-warnings` still removes the warning.

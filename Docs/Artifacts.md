@@ -245,7 +245,8 @@ option.
 
 The manifest records `alwaysWarnDeprecatedPatchSHA256` for the option `-always-warn-deprecated-prefix`
 of `AlwaysWarnDeprecated.patch`. Manifests from earlier releases omit it. Their compilers reject the
-option.
+option. With `v0.1.0-alpha.27`, the option also warns in code that can never run with the deployment
+target.
 
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is

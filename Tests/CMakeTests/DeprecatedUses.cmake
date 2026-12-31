@@ -2,7 +2,8 @@
 # Tests/DiagnosticTests/DeprecatedUses.swift once for each condition in the file, with and without
 # -always-warn-deprecated-prefix. With the option, it must report one warning at each marked line. All
 # other diagnostics must be the same in both builds, with one exception. If a declaration has two
-# deprecations, only the build without the option can report the other message.
+# deprecations, only the build without the option can report the other message. In code that can never
+# run, the option must change nothing.
 foreach(input TOOLCHAIN_TEST_FRAMEWORKS TOOLCHAIN_TEST_SIMULATOR TOOLCHAIN_BOOTSTRAP_ROOT)
   if(NOT DEFINED ${input} OR "${${input}}" STREQUAL "")
     message(FATAL_ERROR "Set ${input} to run the check of deprecated uses.")
@@ -38,6 +39,7 @@ string(REPLACE "\n" " ;" lines "${source}")
 # captured.
 set(expected "")
 set(expected_soft "")
+set(never_runs "")
 set(number 0)
 foreach(line IN LISTS lines)
   math(EXPR number "${number} + 1")
@@ -48,12 +50,15 @@ foreach(line IN LISTS lines)
     if(NOT warning MATCHES ": ${prefix}later$")
       list(APPEND expected "${warning}" "${warning}")
     endif()
+  elseif(line MATCHES "[^ ] // never runs $")
+    list(APPEND never_runs "${number}")
   endif()
 endforeach()
 list(LENGTH expected_soft count)
-if(count EQUAL 0)
+if(count EQUAL 0 OR never_runs STREQUAL "")
   message(FATAL_ERROR "The fixture has no marks.")
 endif()
+list(JOIN never_runs "|" never_runs)
 
 # Sets NAME_closed to the diagnostics whose message starts with the prefix and NAME_others to the rest.
 function(compile name condition)
@@ -94,12 +99,20 @@ foreach(condition PLAIN DEPRECATED UNAVAILABLE OBSOLETED IGNORED WARNING ERROR S
   endif()
   compile(without "${condition}" ${options})
   compile(with "${condition}" ${options} -always-warn-deprecated-prefix "${prefix}")
-  if(NOT with_closed STREQUAL expected)
-    message(FATAL_ERROR "With ${condition}, the compiler reported \"${with_closed}\" instead of \
-\"${expected}\".")
+  set(expected_here "${without_closed}")
+  if(NOT condition MATCHES "^(UNAVAILABLE|OBSOLETED)$")
+    # The ordinary rules of Swift report some of the uses in code that can never run.
+    list(FILTER expected_here INCLUDE REGEX "^(${never_runs}): ")
+    list(APPEND expected_here ${expected})
+    list(SORT expected_here COMPARE NATURAL)
+    # The option replaces the other message of a declaration with two deprecations.
+    list(FILTER with_others EXCLUDE REGEX ":(${never_runs}):[0-9]+: .*: other: ")
+    list(FILTER without_others EXCLUDE REGEX ": other: ")
   endif()
-  # The option replaces the other message of a declaration with two deprecations.
-  list(FILTER without_others EXCLUDE REGEX ": other: ")
+  if(NOT with_closed STREQUAL expected_here)
+    message(FATAL_ERROR "With ${condition}, the compiler reported \"${with_closed}\" instead of \
+\"${expected_here}\".")
+  endif()
   if(NOT with_others STREQUAL without_others)
     message(FATAL_ERROR "With ${condition}, the option changed other diagnostics from \
 \"${without_others}\" to \"${with_others}\".")

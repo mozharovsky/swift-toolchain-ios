@@ -171,8 +171,8 @@ together.
 ## Deprecation warnings
 
 A library can give an explanation in the message of a deprecation, and your application can show the
-warning in its own way. The compiler omits such a warning in a declaration that is itself deprecated
-or unavailable, and `@diagnose` in the source can turn it off or make it an error.
+warning in its own way. The compiler omits such a warning in a declaration that is itself deprecated,
+and `@diagnose` in the source can turn it off or make it an error.
 
 If you pass `-always-warn-deprecated-prefix` with a text, the compiler warns at each use of a
 declaration whose deprecation message starts with this text. The place of the use and `@diagnose` do
@@ -183,6 +183,12 @@ rules of Swift.
 If a declaration has several deprecations, the compiler reports the one with the text. A deprecation
 counts if the deployment target has the version that it names. With `-warn-soft-deprecated`, a
 deprecation in a later version counts too.
+
+The option changes nothing in code that can never run with the deployment target. This is a branch
+that an availability check rules out, such as the `else` of `if #available(iOS 17, *)`, and a
+declaration that is unavailable or obsoleted. The rules of Swift decide about the warning there. The
+optimizer removes most of this code, but Objective-C can still call an unavailable method. If your
+application must refuse a declaration, check the names in the object file too.
 
 The compiler reports only uses that it checks. It reports nothing in these places.
 
