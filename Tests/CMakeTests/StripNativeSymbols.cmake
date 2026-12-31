@@ -34,7 +34,11 @@ execute_process(COMMAND xcrun nm -a "${symbols_file}" OUTPUT_VARIABLE saved_symb
 if(NOT saved_symbols MATCHES "([0-9a-f]+) t _toolchain_fixture_double")
   message(FATAL_ERROR "The dSYM lacks the name of a local function.")
 endif()
-execute_process(COMMAND xcrun atos -arch arm64 -o "${symbols_file}" -l 0x0 "0x${CMAKE_MATCH_1}"
+set(address "0x${CMAKE_MATCH_1}")
+# The fixture has the architecture of the build machine, and packaged libraries have arm64.
+execute_process(COMMAND xcrun lipo -archs "${symbols_file}" OUTPUT_VARIABLE architecture
+  OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND xcrun atos -arch "${architecture}" -o "${symbols_file}" -l 0x0 "${address}"
   OUTPUT_VARIABLE name COMMAND_ERROR_IS_FATAL ANY)
 if(NOT name MATCHES "^toolchain_fixture_double ")
   message(FATAL_ERROR "The dSYM does not name the address of a local function. ${name}")
