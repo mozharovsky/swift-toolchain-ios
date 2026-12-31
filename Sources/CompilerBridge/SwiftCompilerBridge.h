@@ -8,9 +8,10 @@
 ///
 /// Version 2 adds semantic completion, version 3 adds semantic annotation, and version 4 adds the
 /// arguments SWIFT_COMPILER_CHECK_OBJC_CALLS and SWIFT_COMPILER_OBJC_SELECTOR_PREFIX. Version 5
-/// adds the argument SWIFT_COMPILER_REFERENCES_PATH. The layouts of the earlier operations are
+/// adds the argument SWIFT_COMPILER_REFERENCES_PATH. Version 6 removes the functions
+/// swift_compiler_autolink and swift_compiler_link. The layouts of the other operations are
 /// unchanged.
-#define SWIFT_COMPILER_BRIDGE_ABI_VERSION 5u
+#define SWIFT_COMPILER_BRIDGE_ABI_VERSION 6u
 
 /// The exit code of a completion or an annotation that swift_compiler_cancel_completion stopped.
 #define SWIFT_COMPILER_COMPLETION_CANCELLED 2
@@ -103,17 +104,6 @@ __attribute__((visibility("default"))) uint32_t swift_compiler_abi_version(void)
 /// calls.
 __attribute__((visibility("default"))) SwiftCompilerResult
 swift_compiler_frontend(int32_t count, const char *const *arguments) SWIFT_COMPILER_NOEXCEPT;
-
-/// The object reader writes link requirements to the output path supplied by the embedding recipe.
-/// Detailed upstream errors may also be written to the process's standard error stream.
-__attribute__((visibility("default"))) SwiftCompilerResult
-swift_compiler_autolink(int32_t count, const char *const *arguments) SWIFT_COMPILER_NOEXCEPT;
-
-/// The WebAssembly linker borrows trusted arguments and preserves its native reuse status.
-/// A nonreusable result prevents every later frontend, linker, object-reader, completion, and
-/// annotation call.
-__attribute__((visibility("default"))) SwiftCompilerResult
-swift_compiler_link(int32_t count, const char *const *arguments) SWIFT_COMPILER_NOEXCEPT;
 
 /// One semantic completion request, which the embedding editor sends for a cursor in a source file.
 ///

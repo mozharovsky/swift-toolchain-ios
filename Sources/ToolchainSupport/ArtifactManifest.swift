@@ -10,7 +10,8 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     ///
     /// Version 2 adds semantic completion, version 3 adds semantic annotation, and version 4 adds
     /// the options for Objective-C methods. Version 5 adds the option for the references of a
-    /// build. Each keeps the earlier operations unchanged.
+    /// build. Version 6 removes the functions that link WebAssembly programs. Each version keeps
+    /// the other operations unchanged.
     package let bridgeABI: Int
     /// The base device triple determines the deployment floor of both native environments.
     package let compilerHost: String
@@ -29,7 +30,8 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     package let restrictedLLVMPatchSHA256: String?
     /// The bundled macro policy identity, present with the complete native profile record.
     package let bundledMacroPatchSHA256: String?
-    /// The WebAssembly stackification fix identity, absent from releases before the backport.
+    /// The WebAssembly stackification fix identity, present only in some releases whose compiler
+    /// has a WebAssembly backend.
     ///
     /// Compilers with this patch keep both results of a multivalue instruction in locals, which
     /// makes `-mwide-arithmetic` overflow checks correct. Consumers can require it before they
@@ -167,21 +169,24 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// Releases before the compiler was recorded omit it. Consumers can compare it when two
     /// releases differ in size or behavior without a source change.
     package let nativeCompiler: String?
-    /// The optimized compiler-rt builtins archive that replaces the SDK's copy in both slices.
+    /// The optimized compiler-rt builtins archive in the WASM SDK of a release.
     ///
-    /// Releases before the producer rebuilt these builtins omit the record and ship the SDK's
-    /// unoptimized archive. Consumers can compare its digest with the archive in their payload.
+    /// Only earlier releases contain that SDK. The first of them omit the record, because they have
+    /// the unoptimized archive.
     package let guestBuiltins: GuestBuiltins?
-    /// The patched FoundationEssentials archive that replaces the SDK's copy in both slices.
+    /// The patched FoundationEssentials archive in the WASM SDK of a release.
     ///
-    /// Releases before the locale patch omit the record and ship the SDK's original archive, whose
-    /// guest locale is always `en_001`. Consumers can compare its digest with the archive in their
-    /// payload.
+    /// Only earlier releases contain that SDK. The first of them omit the record, because they have
+    /// the original archive, where the current locale is always `en_001`.
     package let guestFoundation: GuestFoundation?
     /// Complete source and SDK identities remain available after archives leave the build tree.
     package let inputs: ToolchainConfiguration
     /// Native macro build inputs remain outside the application's SwiftPM product.
     package let macroBuildSupport: MacroBuildSupport
+    /// The names of the functions in the stripped frameworks, for reading crash reports.
+    ///
+    /// Earlier releases omit the record, and their compiler bridge still contains the names.
+    package let librarySymbols: LibrarySymbols?
     /// Each framework remains replaceable behind the consumer's single product.
     package let artifacts: [CompilerArtifact]
 
@@ -217,8 +222,8 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// - Throws: ``ToolchainError`` when required components are missing, identities are invalid,
     ///   or schema and platform metadata is inconsistent.
     package func validate() throws(ToolchainError) {
-        guard [1, 2].contains(schemaVersion), (1 ... 5).contains(bridgeABI) else {
-            throw .invalidArtifact("Use artifact schema 1 or 2 and compiler bridge ABI 1 to 5.")
+        guard [1, 2].contains(schemaVersion), (1 ... 6).contains(bridgeABI) else {
+            throw .invalidArtifact("Use artifact schema 1 or 2 and compiler bridge ABI 1 to 6.")
         }
         guard version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil
         else {
@@ -242,6 +247,7 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
             try CompilerArtifact.validateChecksum(checksum)
         }
         try macroBuildSupport.validate()
+        try librarySymbols?.validate()
         if let nativeCompiler,
            nativeCompiler.range(
                of: #"^AppleClang [0-9]+(\.[0-9]+)*$"#,
@@ -330,7 +336,6 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         let required = [
             "SwiftCompilerBridge",
-            "SwiftCompilerSDK",
             "SwiftInProcPluginServer",
             "_CompilerSwiftLibraryPluginProvider",
             "ObservationMacros",
@@ -338,7 +343,7 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         ]
         guard Set(required).isSubset(of: Set(names)) else {
             throw .invalidArtifact(
-                "Include the compiler, SDK, macro server, and standard macro libraries.",
+                "Include the compiler, macro server, and standard macro libraries.",
             )
         }
         // Releases before the Foundation macros neither pin swift-foundation nor ship the plugin.

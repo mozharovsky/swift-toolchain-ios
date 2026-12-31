@@ -18,7 +18,7 @@ foreach(shim _SwiftSyntaxCShims _SwiftLibraryPluginProviderCShims)
   file(COPY "${TOOLCHAIN_SYNTAX_SOURCE}/Sources/${shim}/include/"
     DESTINATION "${macro_sdk}/Includes/${shim}")
 endforeach()
-file(COPY "${payload}/Notices" DESTINATION "${macro_sdk}")
+include("${CMAKE_CURRENT_LIST_DIR}/PrepareNotices.cmake")
 # Desktop tools build the same Foundation macros for their own host from the compiled sources.
 foreach(source IN LISTS foundation_sources)
   file(COPY "${TOOLCHAIN_MACRO_OUTPUT}/${source}" DESTINATION "${macro_sdk}/Sources/FoundationMacros")

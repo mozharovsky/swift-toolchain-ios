@@ -97,7 +97,7 @@ struct ArtifactManifestTests {
         try manifest.validate()
     }
 
-    /// Reads releases that predate the stackification backport without claiming the fix, so
+    /// Reads releases without the stackification backport and does not claim the fix, so
     /// consumers can tell which compilers support `-mwide-arithmetic`.
     ///
     /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
@@ -531,10 +531,10 @@ struct ArtifactManifestTests {
     ///
     /// - Parameter version: A bridge ABI version.
     /// - Throws: Fixture loading or JSON conversion fails, or a supported version fails validation.
-    @Test(arguments: [1, 2, 3, 4, 5, 6, 0])
+    @Test(arguments: [1, 2, 3, 4, 5, 6, 7, 0])
     func checksBridgeABI(version: Int) throws {
         let manifest = try Self.modified { object in object["bridgeABI"] = version }
-        if (1 ... 5).contains(version) {
+        if (1 ... 6).contains(version) {
             try manifest.validate()
         } else {
             #expect(throws: ToolchainError.self) { try manifest.validate() }
@@ -673,6 +673,29 @@ struct ArtifactManifestTests {
             default: support["checksum"] = "invalid"
             }
             object["macroBuildSupport"] = support
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
+    /// Reads releases that contain the names of their functions in the frameworks.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyLibrarySymbols() throws {
+        let manifest = try Self.modified { object in object.removeValue(forKey: "librarySymbols") }
+        #expect(manifest.librarySymbols == nil)
+        try manifest.validate()
+    }
+
+    /// The symbols must have a complete identity, because nobody needs them before a crash report.
+    ///
+    /// - Parameter field: The field with an invalid value.
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test(arguments: ["archive", "archiveBytes", "checksum"])
+    func rejectsInvalidLibrarySymbols(_ field: String) throws {
+        let manifest = try Self.modified { object in
+            var symbols = try #require(object["librarySymbols"] as? [String: Any])
+            symbols[field] = field == "archiveBytes" ? 0 : "invalid"
+            object["librarySymbols"] = symbols
         }
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
@@ -878,7 +901,7 @@ struct ArtifactManifestTests {
     /// - Parameter edit: An optional mutation applied after converting every framework.
     /// - Returns: The decoded manifest, which may intentionally contain invalid metadata.
     /// - Throws: Fixture conversion or the requested mutation fails.
-    private static func platformFixture(
+    static func platformFixture(
         _ edit: (inout [String: Any]) throws -> Void = { _ in },
     ) throws -> ArtifactManifest {
         try modified { object in
@@ -915,7 +938,7 @@ struct ArtifactManifestTests {
 
     /// Current pinned inputs prevent fixture data from silently diverging from supported compiler
     /// releases.
-    private static func fixture() throws -> ArtifactManifest {
+    static func fixture() throws -> ArtifactManifest {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let inputs = try ToolchainConfiguration
@@ -926,7 +949,6 @@ struct ArtifactManifestTests {
         ).revision
         let names = [
             "SwiftCompilerBridge",
-            "SwiftCompilerSDK",
             "SwiftInProcPluginServer",
             "_CompilerSwiftLibraryPluginProvider",
             "ObservationMacros",
@@ -973,6 +995,11 @@ struct ArtifactManifestTests {
             macroBuildSupport: MacroBuildSupport(
                 archive: "MacroBuildSupport.zip",
                 checksum: String(repeating: "f", count: 64),
+                archiveBytes: 100,
+            ),
+            librarySymbols: LibrarySymbols(
+                archive: "LibrarySymbols.zip",
+                checksum: String(repeating: "a", count: 64),
                 archiveBytes: 100,
             ),
             artifacts: names.map { name in

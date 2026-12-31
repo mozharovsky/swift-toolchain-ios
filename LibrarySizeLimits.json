@@ -1,0 +1,22 @@
+{
+  "FoundationMacros": 368000,
+  "ObservationMacros": 125000,
+  "SwiftCompilerBridge": 84030000,
+  "SwiftInProcPluginServer": 71000,
+  "SwiftMacros": 503000,
+  "_CompilerSwiftBasicFormat": 289000,
+  "_CompilerSwiftCompilerPluginMessageHandling": 375000,
+  "_CompilerSwiftDiagnostics": 151000,
+  "_CompilerSwiftIDEUtils": 214000,
+  "_CompilerSwiftIfConfig": 441000,
+  "_CompilerSwiftLexicalLookup": 226000,
+  "_CompilerSwiftLibraryPluginProvider": 72000,
+  "_CompilerSwiftOperators": 310000,
+  "_CompilerSwiftParser": 1387000,
+  "_CompilerSwiftParserDiagnostics": 819000,
+  "_CompilerSwiftSyntax": 4764000,
+  "_CompilerSwiftSyntaxBuilder": 478000,
+  "_CompilerSwiftSyntaxMacroExpansion": 429000,
+  "_CompilerSwiftSyntaxMacros": 100000,
+  "_CompilerSwiftWarningControl": 205000
+}

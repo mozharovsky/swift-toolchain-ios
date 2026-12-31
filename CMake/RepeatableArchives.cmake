@@ -16,9 +16,11 @@ function(toolchain_sort_xcframework directory)
     COMMAND_ERROR_IS_FATAL ANY)
 endfunction()
 
-# Equal files give equal archives only if the files have the same times. An archive stores file
+# An archive stores the modes of its files. With a strict umask, other users could not read them.
+# Equal files give equal archives only if the files also have the same times. An archive stores file
 # times in local time, so both commands run in UTC. The time has the form that touch -t reads.
 function(toolchain_write_archive directory archive time)
+  execute_process(COMMAND chmod -R u=rwX,go=rX "${directory}" COMMAND_ERROR_IS_FATAL ANY)
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env TZ=UTC
     find "${directory}" -exec touch -h -t "${time}" "{}" + COMMAND_ERROR_IS_FATAL ANY)
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env TZ=UTC

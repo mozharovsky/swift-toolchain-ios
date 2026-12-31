@@ -1,0 +1,40 @@
+# A function that a header of the bridge declares must be in the export list, because callers could
+# not link it otherwise. A name in the list without a declaration would keep code that nobody calls.
+include("${TOOLCHAIN_SOURCE_DIR}/CMake/BridgeExports.cmake")
+
+toolchain_header_functions(sample "/// See swift_compiler_other(count).\nint swift_compiler_first(void);\nvoid\nswift_toolchain_second(int);\n")
+if(NOT sample STREQUAL "_swift_compiler_first;_swift_toolchain_second")
+  message(FATAL_ERROR "The header reader found other functions: ${sample}.")
+endif()
+
+set(declared "")
+foreach(header CompilerBridge/SwiftCompilerBridge.h NativeProfile/SwiftToolchainPluginPolicy.h)
+  file(READ "${TOOLCHAIN_SOURCE_DIR}/Sources/${header}" text)
+  toolchain_header_functions(names "${text}")
+  if(NOT names)
+    message(FATAL_ERROR "No function was found in ${header}.")
+  endif()
+  list(APPEND declared ${names})
+endforeach()
+list(SORT declared)
+toolchain_bridge_exports(exported)
+foreach(name IN LISTS declared)
+  if(NOT name IN_LIST exported)
+    message(FATAL_ERROR "Add ${name} to Sources/CompilerBridge/ExportedSymbols.txt.")
+  endif()
+endforeach()
+foreach(name IN LISTS exported)
+  if(NOT name IN_LIST declared)
+    message(FATAL_ERROR "No header declares ${name}. Remove it from ExportedSymbols.txt.")
+  endif()
+endforeach()
+
+if(TOOLCHAIN_TEST_LISTED_LIBRARY)
+  toolchain_verify_bridge_exports("${TOOLCHAIN_TEST_LISTED_LIBRARY}")
+  execute_process(COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${TOOLCHAIN_SOURCE_DIR}"
+    "-DTOOLCHAIN_TEST_LISTED_LIBRARY=${TOOLCHAIN_TEST_UNLISTED_LIBRARY}"
+    -P "${CMAKE_CURRENT_LIST_FILE}" RESULT_VARIABLE status ERROR_VARIABLE error OUTPUT_QUIET)
+  if(TOOLCHAIN_TEST_UNLISTED_LIBRARY AND (status EQUAL 0 OR NOT error MATCHES "First unlisted"))
+    message(FATAL_ERROR "The check accepted a library that exports more than the list. ${error}")
+  endif()
+endif()
