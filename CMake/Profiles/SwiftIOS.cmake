@@ -43,7 +43,7 @@ set(SWIFT_BUILD_SWIFT_SYNTAX ON CACHE BOOL "Retain the upstream parser and macro
 set(SWIFT_ENABLE_SWIFT_IN_SWIFT ON CACHE BOOL "Retain Swift implementation code in the real compiler." FORCE)
 set(SWIFT_ENABLE_IMMEDIATE_EXECUTION OFF CACHE BOOL "The compiler profile emits objects without native immediate execution." FORCE)
 set(SWIFT_BUILD_DYNAMIC_STDLIB OFF CACHE BOOL "The app uses existing platform runtimes." FORCE)
-set(SWIFT_BUILD_STATIC_STDLIB OFF CACHE BOOL "The WASM SDK is already installed." FORCE)
+set(SWIFT_BUILD_STATIC_STDLIB OFF CACHE BOOL "The app uses existing platform runtimes." FORCE)
 set(SWIFT_BUILD_DYNAMIC_SDK_OVERLAY OFF CACHE BOOL "This profile does not rebuild SDK overlays." FORCE)
 set(SWIFT_BUILD_STATIC_SDK_OVERLAY OFF CACHE BOOL "This profile does not rebuild SDK overlays." FORCE)
 set(SWIFT_INCLUDE_TESTS OFF CACHE BOOL "Only the selected compiler library graph is configured." FORCE)

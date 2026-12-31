@@ -15,8 +15,6 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     package let bridgeABI: Int
     /// The base device triple determines the deployment floor of both native environments.
     package let compilerHost: String
-    /// Generated modules retain the target recorded in the source configuration.
-    package let programTarget: String
     /// The producer records the original lock-file bytes independently of JSON formatting.
     package let configurationSHA256: String
     /// Consumers can identify the compiler's immediate-execution profile.
@@ -30,13 +28,6 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     package let restrictedLLVMPatchSHA256: String?
     /// The bundled macro policy identity, present with the complete native profile record.
     package let bundledMacroPatchSHA256: String?
-    /// The WebAssembly stackification fix identity, present only in some releases whose compiler
-    /// has a WebAssembly backend.
-    ///
-    /// Compilers with this patch keep both results of a multivalue instruction in locals, which
-    /// makes `-mwide-arithmetic` overflow checks correct. Consumers can require it before they
-    /// enable that target feature.
-    package let webAssemblyStackifyPatchSHA256: String?
     /// The identity of the type checker fix for swapped labels in a tuple argument, absent from
     /// releases before the patch.
     ///
@@ -180,17 +171,7 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// Releases before the compiler was recorded omit it. Consumers can compare it when two
     /// releases differ in size or behavior without a source change.
     package let nativeCompiler: String?
-    /// The optimized compiler-rt builtins archive in the WASM SDK of a release.
-    ///
-    /// Only earlier releases contain that SDK. The first of them omit the record, because they have
-    /// the unoptimized archive.
-    package let guestBuiltins: GuestBuiltins?
-    /// The patched FoundationEssentials archive in the WASM SDK of a release.
-    ///
-    /// Only earlier releases contain that SDK. The first of them omit the record, because they have
-    /// the original archive, where the current locale is always `en_001`.
-    package let guestFoundation: GuestFoundation?
-    /// Complete source and SDK identities remain available after archives leave the build tree.
+    /// The complete source identities remain available after archives leave the build tree.
     package let inputs: ToolchainConfiguration
     /// Native macro build inputs remain outside the application's SwiftPM product.
     package let macroBuildSupport: MacroBuildSupport
@@ -221,10 +202,7 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// Validates release identities before a consumer resolves binary targets.
     ///
     /// A native profile record supplies every restriction patch identity together. Earlier
-    /// manifests can omit the complete record without claiming those restrictions. A guest
-    /// builtins record must name compiler-rt at the pinned llvm-project revision, a release build,
-    /// and a compiler built from that revision. A guest Foundation record must name the pinned
-    /// swift-foundation revision and Swift release.
+    /// manifests can omit the complete record without claiming those restrictions.
     ///
     /// A release whose inputs pin swift-foundation must contain the `FoundationMacros` framework.
     /// Earlier releases pin no such source and omit the framework. An identity of a Foundation
@@ -241,8 +219,8 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
             throw .invalidArtifact("Use three numeric artifact version components.")
         }
         try inputs.validate()
-        guard compilerHost == inputs.compilerHost, programTarget == inputs.programTarget else {
-            throw .invalidArtifact("Match artifact platforms to their recorded build inputs.")
+        guard compilerHost == inputs.compilerHost else {
+            throw .invalidArtifact("Match the compiler host to the recorded build inputs.")
         }
         guard producerRevision.range(of: #"^[a-f0-9]{40}$"#, options: .regularExpression) != nil
         else {
@@ -268,9 +246,6 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let filesystemMetadataPatchSHA256 {
             try CompilerArtifact.validateChecksum(filesystemMetadataPatchSHA256)
-        }
-        if let webAssemblyStackifyPatchSHA256 {
-            try CompilerArtifact.validateChecksum(webAssemblyStackifyPatchSHA256)
         }
         if let tupleArgumentLabelsPatchSHA256 {
             try CompilerArtifact.validateChecksum(tupleArgumentLabelsPatchSHA256)
@@ -332,8 +307,6 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         if let observationSourcePathsPatchSHA256 {
             try CompilerArtifact.validateChecksum(observationSourcePathsPatchSHA256)
         }
-        try guestBuiltins?.validate(inputs: inputs)
-        try guestFoundation?.validate(inputs: inputs)
         let profileIdentities = [
             restrictedSwiftPatchSHA256,
             restrictedLLVMPatchSHA256,

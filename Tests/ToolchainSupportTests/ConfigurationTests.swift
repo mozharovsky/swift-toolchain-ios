@@ -4,15 +4,14 @@ import Testing
 
 /// Configuration failures that would otherwise reach an expensive or incompatible compiler build.
 struct ConfigurationTests {
-    /// The checked-in configuration keeps the native host distinct from generated program targets.
-    @Test func lockedInputsHaveDistinctArchitectures() throws {
+    /// The checked-in configuration names the host and every source that the build needs.
+    @Test func lockedInputsAreComplete() throws {
         let configuration = try ToolchainConfiguration.load(from: Self.configurationURL)
         #expect(configuration.compilerHost == "arm64-apple-ios18.0")
-        #expect(configuration.programTarget == "wasm32-unknown-wasip1")
         #expect(configuration.sources.count == 6)
     }
 
-    /// Macro preparation builds the Foundation macros from the release that produced the SDK.
+    /// Macro preparation builds the Foundation macros from the same Swift release.
     @Test func lockedInputsPinFoundationMacroSource() throws {
         let configuration = try ToolchainConfiguration.load(from: Self.configurationURL)
         let foundation = try #require(configuration.sources.first {
@@ -22,12 +21,10 @@ struct ConfigurationTests {
         #expect(foundation.revision == "3b9d8f42b7923a7c1ae9ce20f3b05d1facac334e")
     }
 
-    /// A WASM host or native program target would invert the intended cross-compilation boundary.
-    @Test(arguments: ["compilerHost", "programTarget"])
-    func rejectsSwappedTargets(field: String) throws {
-        let configuration = try Self.modified {
-            $0[field] = field == "compilerHost" ? "wasm32-unknown-wasip1" : "arm64-apple-ios18.0"
-        }
+    /// The build writes libraries for a device, and the simulator slice derives its triple.
+    @Test(arguments: ["arm64-apple-ios18.0-simulator", "arm64-apple-macosx15.0", "arm64-apple-ios"])
+    func rejectsOtherHosts(host: String) throws {
+        let configuration = try Self.modified { $0["compilerHost"] = host }
         #expect(throws: ToolchainError.self) { try configuration.validate() }
     }
 
@@ -71,17 +68,6 @@ struct ConfigurationTests {
             var sources = try #require(object["sources"] as? [[String: Any]])
             try sources.append(#require(sources.first))
             object["sources"] = sources
-        }
-        #expect(throws: ToolchainError.self) { try configuration.validate() }
-    }
-
-    /// SDK versions and archive digests remain independently validated release inputs.
-    @Test(arguments: ["version", "sha256", "url"])
-    func rejectsInvalidSDK(field: String) throws {
-        let configuration = try Self.modified { object in
-            var sdk = try #require(object["sdk"] as? [String: Any])
-            sdk[field] = "latest"
-            object["sdk"] = sdk
         }
         #expect(throws: ToolchainError.self) { try configuration.validate() }
     }

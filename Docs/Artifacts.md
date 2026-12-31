@@ -29,7 +29,7 @@ releases omit the field.
 ## Foundation macros
 
 `BuildMacros.cmake` also builds `FoundationMacros` from the swift-foundation commit tagged
-`swift-6.4.0-RELEASE`, the release that produced the pinned SDK. The library implements
+`swift-6.4.0-RELEASE`, the same Swift release as the compiler. The library implements
 `#Predicate`, `#Expression`, and `#bundle`, which swift-foundation declares as external macros of
 the `FoundationMacros` module. The standalone Swift release for macOS does not include this plugin.
 
@@ -250,8 +250,10 @@ The ZIP has a separate manifest record and is not part of the app's SwiftPM prod
 consumer update its own native macro library without rebuilding the compiler or shipping build-only
 inputs in the application.
 
-Earlier releases also contain the framework `SwiftCompilerSDK` with the open WASM SDK. Their
-manifests describe its rebuilt archives in `guestBuiltins` and `guestFoundation`.
+Earlier releases also contain the framework `SwiftCompilerSDK` with the open WASM SDK. Manifests up
+to `v0.1.0-alpha.28` name the target and the SDK of a WebAssembly program.
+`verify-artifact-manifest` ignores the fields `programTarget`, `inputs.programTarget`, and
+`inputs.sdk`.
 
 `Licenses/NativeNotices.json` records additional license text selected from pinned native source
 files. These entries include the xxHash, regular-expression, and Unicode conversion notices within

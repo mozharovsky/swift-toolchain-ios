@@ -21,11 +21,33 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try artifact.validate() }
     }
 
-    /// A target mismatch changes compiler behavior even when every archive hash remains valid.
-    @Test func rejectsTargetMismatch() throws {
+    /// The frameworks and the sources they were built from must name the same compiler host.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsHostMismatch() throws {
         let manifest = try Self
-            .modified { object in object["programTarget"] = "arm64-apple-ios18.0" }
+            .modified { object in object["compilerHost"] = "arm64-apple-ios17.0" }
         #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
+    /// Lets the size check read a release that still records a WebAssembly target and its SDK.
+    ///
+    /// The values are not valid, because nothing reads them.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func ignoresRecordsOfRemovedParts() throws {
+        let manifest = try Self.modified { object in
+            object["programTarget"] = "wasm32-unknown-wasip1"
+            for key in ["guestBuiltins", "guestFoundation"] {
+                object[key] = ["path": "library.a"]
+            }
+            object["webAssemblyStackifyPatchSHA256"] = "unused"
+            var inputs = try #require(object["inputs"] as? [String: Any])
+            inputs["programTarget"] = "wasm32-unknown-wasip1"
+            inputs["sdk"] = ["version": "unused"]
+            object["inputs"] = inputs
+        }
+        try manifest.validate()
     }
 
     /// Duplicate names would make binary-target selection depend on record order.
@@ -38,7 +60,7 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
-    /// A complete compiler release must include its macro transport and base SDK.
+    /// A complete compiler release must include its macro transport.
     @Test func rejectsMissingServer() throws {
         let manifest = try Self.modified { object in
             let artifacts = try #require(object["artifacts"] as? [[String: Any]])
@@ -59,15 +81,12 @@ struct ArtifactManifestTests {
 
     /// Releases before the Foundation macros remain valid because their inputs omit the source.
     ///
-    /// These releases also predate the guest Foundation patch, which needs the same source.
-    ///
     /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
     @Test func acceptsLegacyFoundationMacros() throws {
         let manifest = try Self.modified { object in
             for key in Self.foundationMacroPatches {
                 object.removeValue(forKey: key)
             }
-            object.removeValue(forKey: "guestFoundation")
             var inputs = try #require(object["inputs"] as? [String: Any])
             let sources = try #require(inputs["sources"] as? [[String: Any]])
             inputs["sources"] = sources.filter { $0["name"] as? String != "swift-foundation" }
@@ -94,18 +113,6 @@ struct ArtifactManifestTests {
             object.removeValue(forKey: "filesystemMetadataPatchSHA256")
         }
         #expect(manifest.filesystemMetadataPatchSHA256 == nil)
-        try manifest.validate()
-    }
-
-    /// Reads releases without the stackification backport and does not claim the fix, so
-    /// consumers can tell which compilers support `-mwide-arithmetic`.
-    ///
-    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
-    @Test func acceptsLegacyStackifyPatch() throws {
-        let manifest = try Self.modified { object in
-            object.removeValue(forKey: "webAssemblyStackifyPatchSHA256")
-        }
-        #expect(manifest.webAssemblyStackifyPatchSHA256 == nil)
         try manifest.validate()
     }
 
@@ -483,16 +490,6 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
-    /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
-    ///
-    /// - Throws: Fixture loading or JSON conversion fails.
-    @Test func rejectsInvalidStackifyPatchDigest() throws {
-        let manifest = try Self.modified { object in
-            object["webAssemblyStackifyPatchSHA256"] = String(repeating: "g", count: 64)
-        }
-        #expect(throws: ToolchainError.self) { try manifest.validate() }
-    }
-
     /// The manifest keys of the patches of the Foundation macros.
     private static let foundationMacroPatches = [
         "predicateStringComparisonsPatchSHA256", "foundationMacroTargetPatchSHA256",
@@ -515,9 +512,6 @@ struct ArtifactManifestTests {
     /// Rejects a macro patch identity that is not a SHA-256 digest or that describes a release
     /// without the Foundation macros.
     ///
-    /// The guest Foundation record also needs the source of the macros, so the case without the
-    /// framework removes the record.
-    ///
     /// - Parameters:
     ///   - key: The manifest key of the patch. The fixture then holds no other macro patch.
     ///   - fault: The digest or framework inventory change applied to the fixture.
@@ -531,7 +525,6 @@ struct ArtifactManifestTests {
             if fault == "digest" {
                 object[key] = "invalid"
             } else {
-                object.removeValue(forKey: "guestFoundation")
                 var inputs = try #require(object["inputs"] as? [String: Any])
                 let sources = try #require(inputs["sources"] as? [[String: Any]])
                 inputs["sources"] = sources.filter { $0["name"] as? String != "swift-foundation" }
@@ -663,9 +656,6 @@ struct ArtifactManifestTests {
         #expect(restored.restrictedLLVMPatchSHA256 == original.restrictedLLVMPatchSHA256)
         #expect(restored.bundledMacroPatchSHA256 == original.bundledMacroPatchSHA256)
         #expect(
-            restored.webAssemblyStackifyPatchSHA256 == original.webAssemblyStackifyPatchSHA256,
-        )
-        #expect(
             restored.tupleArgumentLabelsPatchSHA256 == original.tupleArgumentLabelsPatchSHA256,
         )
         #expect(
@@ -784,168 +774,6 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
-    /// Reads releases that predate the builtins rebuild, so `verify-artifact-manifest` keeps
-    /// accepting alpha releases that ship the SDK's original archive.
-    ///
-    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
-    @Test func acceptsLegacyGuestBuiltins() throws {
-        let manifest = try Self.modified { object in object.removeValue(forKey: "guestBuiltins") }
-        #expect(manifest.guestBuiltins == nil)
-        try manifest.validate()
-    }
-
-    /// Preserves the builtins provenance through the manifest's public Codable contract.
-    ///
-    /// - Throws: Fixture loading, encoding, or decoding fails.
-    @Test func preservesGuestBuiltins() throws {
-        let original = try Self.fixture()
-        let restored = try JSONDecoder().decode(
-            ArtifactManifest.self, from: JSONEncoder().encode(original),
-        )
-        #expect(restored.guestBuiltins == original.guestBuiltins)
-        #expect(restored.guestBuiltins?.definedSymbols == 218)
-    }
-
-    /// Rejects a builtins record that escapes the payload, names another source or compiler, or
-    /// claims an unchanged or empty archive.
-    ///
-    /// - Parameter fault: The invalid builtins metadata applied to the fixture record.
-    /// - Throws: Fixture conversion fails.
-    @Test(arguments: [
-        "parent", "absolute", "empty", "archive", "source", "directory", "component", "revision",
-        "compiler", "buildType", "debug", "checksum", "unchanged", "symbols",
-    ])
-    func rejectsInvalidGuestBuiltins(_ fault: String) throws {
-        let manifest = try Self.modified { object in
-            var record = try #require(object["guestBuiltins"] as? [String: Any])
-            switch fault {
-            case "parent": record["path"] = "../libclang_rt.builtins-wasm32.a"
-            case "absolute": record["path"] = "/tmp/libclang_rt.builtins-wasm32.a"
-            case "empty": record["path"] = "lib//libclang_rt.builtins-wasm32.a"
-            case "archive": record["path"] = "lib/libclang_rt.builtins-wasm32.so"
-            case "source": record["sourcePath"] = "../compiler-rt"
-            case "directory": record["sourcePath"] = "compiler-rt/lib/builtins"
-            case "component": record["component"] = "swift"
-            case "revision": record["revision"] = String(repeating: "1", count: 40)
-            case "compiler": record["compiler"] = "Apple clang version 21.0.0"
-            case "buildType": record["buildType"] = ""
-            case "debug": record["buildType"] = "Debug"
-            case "checksum": record["sha256"] = "invalid"
-            case "unchanged": record["sha256"] = record["replacedSHA256"]
-            default: record["definedSymbols"] = 0
-            }
-            object["guestBuiltins"] = record
-        }
-        #expect(throws: ToolchainError.self) { try manifest.validate() }
-    }
-
-    /// Reads releases that predate the locale patch, so `verify-artifact-manifest` keeps accepting
-    /// releases that ship the SDK's original Foundation archive.
-    ///
-    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
-    @Test func acceptsLegacyGuestFoundation() throws {
-        let manifest = try Self.modified { object in object.removeValue(forKey: "guestFoundation") }
-        #expect(manifest.guestFoundation == nil)
-        try manifest.validate()
-    }
-
-    /// Preserves the Foundation provenance through the manifest's public Codable contract.
-    ///
-    /// - Throws: Fixture loading, encoding, or decoding fails.
-    @Test func preservesGuestFoundation() throws {
-        let original = try Self.fixture()
-        let restored = try JSONDecoder().decode(
-            ArtifactManifest.self, from: JSONEncoder().encode(original),
-        )
-        #expect(restored.guestFoundation == original.guestFoundation)
-        #expect(restored.guestFoundation?.members.contains("Locale_Cache.swift.obj") == true)
-    }
-
-    /// Accepts the banner of the pinned release with or without its zero patch component.
-    ///
-    /// - Parameter compiler: The first line of the compiling Swift release's version output.
-    /// - Throws: Fixture conversion fails, or decoded metadata is invalid.
-    @Test(arguments: [
-        "Apple Swift version 6.4 (swift-6.4-RELEASE)",
-        "Swift version 6.4.0 (swift-6.4.0-RELEASE)",
-    ])
-    func acceptsGuestFoundationCompilers(_ compiler: String) throws {
-        let manifest = try Self.modified { object in
-            var record = try #require(object["guestFoundation"] as? [String: Any])
-            record["compiler"] = compiler
-            object["guestFoundation"] = record
-        }
-        try manifest.validate()
-    }
-
-    /// Rejects a Foundation record that escapes the payload, names another source or compiler,
-    /// claims an unchanged archive, or lists members that cannot hold the locale change.
-    ///
-    /// - Parameter fault: The invalid Foundation metadata applied to the fixture record.
-    /// - Throws: Fixture conversion fails.
-    @Test(arguments: [
-        "parent", "archive", "component", "directory", "revision", "compiler", "development",
-        "patch", "unchanged", "empty", "duplicate", "locale", "member",
-    ])
-    func rejectsInvalidGuestFoundation(_ fault: String) throws {
-        let manifest = try Self.modified { object in
-            var record = try #require(object["guestFoundation"] as? [String: Any])
-            switch fault {
-            case "parent": record["path"] = "../libFoundationEssentials.a"
-            case "archive": record["path"] = "usr/lib/libFoundationEssentials.so"
-            case "component": record["component"] = "swift-corelibs-foundation"
-            case "directory": record["sourcePath"] = "Sources/FoundationInternationalization"
-            case "revision": record["revision"] = String(repeating: "1", count: 40)
-            case "compiler": record["compiler"] = "Apple Swift version 6.3 (swift-6.3-RELEASE)"
-            case "development":
-                record["compiler"] = "Swift version 6.4-dev (LLVM 1234, Swift 5678)"
-            case "patch": record["patchSHA256"] = "invalid"
-            case "unchanged": record["sha256"] = record["replacedSHA256"]
-            case "empty": record["members"] = [String]()
-            case "duplicate":
-                record["members"] = ["Locale_Cache.swift.obj", "Locale_Cache.swift.obj"]
-            case "locale": record["members"] = ["Calendar.swift.obj"]
-            default: record["members"] = ["Locale_Cache.swift.obj", "Locale/Locale.swift.obj"]
-            }
-            object["guestFoundation"] = record
-        }
-        #expect(throws: ToolchainError.self) { try manifest.validate() }
-    }
-
-    /// Builds a builtins record whose source and compiler match the pinned LLVM revision.
-    ///
-    /// - Parameter revision: The pinned llvm-project revision from the lock file.
-    /// - Returns: A valid record with placeholder digests.
-    private static func guestBuiltins(revision: String) -> GuestBuiltins {
-        GuestBuiltins(
-            path: "swift.xctoolchain/usr/lib/swift_static/clang/lib/wasip1/"
-                + "libclang_rt.builtins-wasm32.a",
-            component: "llvm-project", revision: revision, sourcePath: "compiler-rt",
-            buildType: "Release",
-            compiler: "Apple clang version 21.0.0 "
-                + "(https://github.com/swiftlang/llvm-project.git \(revision))",
-            replacedSHA256: String(repeating: "a", count: 64),
-            sha256: String(repeating: "b", count: 64), definedSymbols: 218,
-        )
-    }
-
-    /// Builds a Foundation record whose source and compiler match the pinned inputs.
-    ///
-    /// - Parameter revision: The pinned swift-foundation revision from the lock file.
-    /// - Returns: A valid record with placeholder digests.
-    private static func guestFoundation(revision: String) -> GuestFoundation {
-        GuestFoundation(
-            path: "swift.xctoolchain/usr/lib/swift_static/wasi/libFoundationEssentials.a",
-            component: "swift-foundation", revision: revision,
-            sourcePath: "Sources/FoundationEssentials",
-            patchSHA256: String(repeating: "c", count: 64),
-            compiler: "Apple Swift version 6.4 (swift-6.4-RELEASE)",
-            members: ["Locale.swift.obj", "Locale_Cache.swift.obj"],
-            replacedSHA256: String(repeating: "a", count: 64),
-            sha256: String(repeating: "b", count: 64),
-        )
-    }
-
     /// Builds schema 2 data through the same JSON boundary used by release consumers.
     ///
     /// - Parameter edit: An optional mutation applied after converting every framework.
@@ -993,10 +821,6 @@ struct ArtifactManifestTests {
             .deletingLastPathComponent().deletingLastPathComponent()
         let inputs = try ToolchainConfiguration
             .load(from: root.appending(path: "Toolchain.lock.json"))
-        let llvmRevision = try #require(inputs.sources.first { $0.name == "llvm-project" }).revision
-        let foundationRevision = try #require(
-            inputs.sources.first { $0.name == "swift-foundation" },
-        ).revision
         let names = [
             "SwiftCompilerBridge",
             "SwiftInProcPluginServer",
@@ -1007,14 +831,13 @@ struct ArtifactManifestTests {
         ]
         return ArtifactManifest(
             schemaVersion: 1, version: "0.1.0", bridgeABI: 1,
-            compilerHost: inputs.compilerHost, programTarget: inputs.programTarget,
+            compilerHost: inputs.compilerHost,
             configurationSHA256: String(repeating: "a", count: 64),
             frontendPatchSHA256: String(repeating: "b", count: 64),
             filesystemMetadataPatchSHA256: String(repeating: "c", count: 64),
             restrictedSwiftPatchSHA256: String(repeating: "d", count: 64),
             restrictedLLVMPatchSHA256: String(repeating: "e", count: 64),
             bundledMacroPatchSHA256: String(repeating: "f", count: 64),
-            webAssemblyStackifyPatchSHA256: String(repeating: "a", count: 64),
             tupleArgumentLabelsPatchSHA256: String(repeating: "b", count: 64),
             existentialMetatypeConformancesPatchSHA256: String(repeating: "f", count: 64),
             noncopyableTypeCastsPatchSHA256: String(repeating: "1", count: 64),
@@ -1042,8 +865,7 @@ struct ArtifactManifestTests {
                 repeating: "c",
                 count: 64,
             ), nativeCompiler: "AppleClang 21.0.0.21000123",
-            guestBuiltins: guestBuiltins(revision: llvmRevision),
-            guestFoundation: guestFoundation(revision: foundationRevision), inputs: inputs,
+            inputs: inputs,
             macroBuildSupport: MacroBuildSupport(
                 archive: "MacroBuildSupport.zip",
                 checksum: String(repeating: "f", count: 64),
