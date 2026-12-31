@@ -1,4 +1,4 @@
-set(notices "${payload}/Notices")
+set(notices "${macro_sdk}/Notices")
 file(MAKE_DIRECTORY "${notices}/Native")
 file(COPY "${TOOLCHAIN_REPOSITORY_ROOT}/LICENSE" "${TOOLCHAIN_REPOSITORY_ROOT}/NOTICE"
   DESTINATION "${notices}")
@@ -11,7 +11,6 @@ set(native_notices
   "swift-foundation|NOTICE.txt|SwiftFoundationNotice.txt"
   "llvm-project|llvm/LICENSE.TXT|LLVM.txt"
   "llvm-project|clang/LICENSE.TXT|Clang.txt"
-  "llvm-project|lld/LICENSE.TXT|LLD.txt"
   "llvm-project|libcxx/LICENSE.TXT|LibCXX.txt"
   "llvm-project|libcxxabi/LICENSE.TXT|LibCXXABI.txt"
   "llvm-project|compiler-rt/LICENSE.TXT|CompilerRT.txt"
@@ -71,29 +70,6 @@ foreach(number RANGE ${supplemental_last})
   string(JSON records SET "${records}" ${index} "${entry}")
   math(EXPR index "${index} + 1")
 endforeach()
-file(READ "${TOOLCHAIN_REPOSITORY_ROOT}/Licenses/SDKNotices.json" sdk_notices)
-string(JSON notice_sdk GET "${sdk_notices}" sdkVersion)
-if(NOT notice_sdk STREQUAL sdk_version)
-  message(FATAL_ERROR "The SDK notices must match the selected SDK release.")
-endif()
-string(JSON count LENGTH "${sdk_notices}" sources)
-math(EXPR last "${count} - 1")
-foreach(number RANGE ${last})
-  string(JSON path GET "${sdk_notices}" sources ${number} path)
-  string(JSON expected GET "${sdk_notices}" sources ${number} sha256)
-  if(NOT path MATCHES "^TargetLibraries/" OR path MATCHES "(^|/)\\.\\.(/|$)")
-    message(FATAL_ERROR "SDK notice paths must stay inside the notice source directory.")
-  endif()
-  set(source "${TOOLCHAIN_REPOSITORY_ROOT}/Licenses/${path}")
-  file(SHA256 "${source}" actual)
-  if(NOT actual STREQUAL expected)
-    message(FATAL_ERROR "A pinned SDK notice changed without updating its identity.")
-  endif()
-  get_filename_component(parent "${notices}/${path}" DIRECTORY)
-  file(MAKE_DIRECTORY "${parent}")
-  file(COPY_FILE "${source}" "${notices}/${path}")
-endforeach()
 file(WRITE "${notices}/NativeSources.json" "{\"schemaVersion\":1,\"sources\":${records}}\n")
-file(WRITE "${notices}/SDKSources.json" "${sdk_notices}")
 include("${CMAKE_CURRENT_LIST_DIR}/VerifyNotices.cmake")
 toolchain_verify_notices("${notices}")

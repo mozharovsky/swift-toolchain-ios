@@ -1,11 +1,11 @@
 # Building the compiler libraries
 
 The producer uses CMake and Ninja. Source identities and archive SHA-256 values come from
-`Toolchain.lock.json`. The generated program target is wasm32 WASI Preview 1. The LLVM profile
-also builds the AArch64 backend. A compile for an arm64 iOS target writes a Mach-O object. The
-compiler itself runs on an arm64 iOS device or Apple silicon simulator with the deployment version
-recorded in the lock file. The source lock keeps the device triple as the base identity. Simulator
-builds append `-simulator` and select the iPhone Simulator SDK.
+`Toolchain.lock.json`. The LLVM profile builds only the AArch64 backend, so the compiler writes
+Mach-O objects for arm64 targets. It cannot compile a program to WebAssembly. The compiler itself
+runs on an arm64 iOS device or Apple silicon simulator with the deployment version recorded in the
+lock file. The source lock keeps the device triple as the base identity. Simulator builds append
+`-simulator` and select the iPhone Simulator SDK.
 
 ## Bounded repository checks
 
@@ -72,10 +72,14 @@ links use one slot. This command is not called by normal pull request checks.
 mise exec -- cmake --build .cache/compiler-plan --target toolchain-compiler --parallel 1
 ```
 
-The stages build host TableGen tools, required iOS LLVM/Clang/LLD libraries, the static iOS cmark
+The stages build host TableGen tools, required iOS LLVM/Clang libraries, the static iOS cmark
 library, and the Swift frontend with the real bridge. Release builds turn off `assert`, but the
 checks that Swift writes with its `ASSERT` macro stay on and stop the process before a violated
 invariant leads to undefined behavior.
+
+LLVM and Clang are compiled with `-Os`, and Swift's libraries keep Swift's own options. The bridge
+is about 17 MB smaller than with `-O3` for LLVM and Clang. In a simulator, 18 small programs took
+2 to 3 percent more processor time to compile.
 
 Every stage compiles with the clang of the Xcode that `xcrun` selects. The lookup names Xcode's
 default toolchain, so neither a `cc` or `c++` earlier on `PATH` nor a Swift toolchain chosen through
@@ -88,9 +92,7 @@ the underlying build systems check source and configuration changes.
 
 The main output is `libSwiftCompilerBridge.dylib` under the generated `swift-ios/lib` directory.
 Compiler support libraries are under `swift-ios/lib/swift/host/compiler`. The initial target does not
-package
-XCFrameworks, install a target WASM SDK into an application, or produce the native macro-server
-bundle. Those artifact composition steps follow after the library build is validated.
+package XCFrameworks or produce the native macro-server bundle. Those artifact composition steps follow after the library build is validated.
 
 ## Upstream profile checks
 
@@ -114,25 +116,6 @@ mise exec -- ctest --test-dir .cache/native-profile-check --output-on-failure
 
 Run these checks after changing a native profile patch. A configuration or compile failure stops
 the relevant command. A failed runtime expectation produces a failing CTest result.
-
-## WebAssembly code generation check
-
-The stackification backport changes the WebAssembly backend. Its check compiles checked 64-bit
-multiplications with the wide-arithmetic feature and requires each wide multiply to keep both
-results in locals. Set `TOOLCHAIN_BUILD_ROOT` to the native build root that configuration prints.
-Build `llc` in its `host-tools` directory, which compiles the patched LLVM source for the build
-machine. Then run the check with that tool.
-
-```sh
-mise exec -- cmake --build "$TOOLCHAIN_BUILD_ROOT/host-tools" --target llc --parallel 4
-mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
-  -DTOOLCHAIN_TEST_LLC="$TOOLCHAIN_BUILD_ROOT/host-tools/bin/llc" \
-  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/stackify-check" \
-  -P Tests/CMakeTests/WebAssemblyStackify.cmake
-```
-
-An `llc` from the unpatched revision fails this check for the signed multiplication. Configuring
-the repository with `TOOLCHAIN_TEST_LLC` also registers the check as a CTest target.
 
 ## arm64 object check
 
@@ -394,17 +377,16 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
 ## Existential metatype check
 
 This check compiles `Tests/CodegenTests/ExistentialMetatypeCasts.swift` with the packaged simulator
-compiler for arm64 iOS and for WebAssembly, with `-O` and with `-Osize`. A compiler without
+compiler for arm64 iOS, with `-O` and with `-Osize`. A compiler without
 `ExistentialMetatypeConformances.patch` crashes on the casts in the file.
 
 The check also builds the programs in the same directory whose names start with `Noncopyable`, links
-them, and runs them on both targets. Two programs must end normally with the patches for casts of
+them, and runs them. Two programs must end normally with the patches for casts of
 noncopyable types. The forced cast must trap. The programs whose casts only the runtime decides must
 trap at the copy.
 
 The check reads the iOS Simulator SDK of the selected Xcode. Its other inputs are those of the arm64
-object check. Also set `TOOLCHAIN_TEST_WASM_SDK` to the `wasm32-unknown-wasip1`
-directory of the pinned WASM SDK.
+object check.
 
 ```sh
 mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
@@ -412,7 +394,6 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
   -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
   -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
-  -DTOOLCHAIN_TEST_WASM_SDK="$TOOLCHAIN_TEST_WASM_SDK" \
   -P Tests/CMakeTests/ExistentialMetatypeCasts.cmake
 ```
 

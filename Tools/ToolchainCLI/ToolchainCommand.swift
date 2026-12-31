@@ -10,7 +10,7 @@ struct ToolchainCommand: ParsableCommand {
         subcommands: [
             VerifyCommand.self,
             VerifyArtifactManifestCommand.self,
-            PayloadCodecCommand.self,
+            CheckLibrarySizesCommand.self,
             CheckCommitCommand.self,
             CheckHistoryCommand.self,
             CheckRepositoryCommand.self,

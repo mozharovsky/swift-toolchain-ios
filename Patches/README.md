@@ -36,20 +36,6 @@ and waiting. Mapped-memory allocation and protection reject executable flags, an
 invalidation becomes a no-op. LLVM can inspect its existing process handle but cannot open
 additional libraries through its generic loader. Host tool builds retain their normal profile.
 
-`WebAssemblyMultiDefStackify.patch` applies to the same pinned LLVM revision. It backports LLVM
-commit `b47267441e513f5d65169933cba48c26eb40b803` from llvm/llvm-project#200429, which fixes
-llvm/llvm-project#199910. The pinned revision can stackify the first result of a WebAssembly
-instruction with several results while an operand of a later instruction moves above it. With the
-wide-arithmetic feature, a checked 64-bit multiplication then compares an original operand with the
-sign of the low half and traps for ordinary products. The backport keeps every result of such an
-instruction in a local.
-
-The patch carries only the upstream change to `WebAssemblyRegStackify.cpp`. The upstream commit also
-updates LLVM's lit tests, which the producer does not run. `Tests/CMakeTests/WebAssemblyStackify.cmake`
-checks the fixed order with an `llc` built from the patched source. The patch participates in the
-source and native-cache identities, and the artifact manifest records it as
-`webAssemblyStackifyPatchSHA256`.
-
 `RestrictedSwiftNativeProfile.patch` applies to the pinned Swift revision. It rejects process
 entry points and executable plugins before resources are created. The frontend accepts explicit
 bundled library paths for its macro implementations and in-process server. Resolved-plugin
@@ -266,23 +252,14 @@ those builders with the expression types of Apple's Foundation. Without such a l
 checking reports the missing builder.
 
 `FoundationMacroTarget.patch` applies to the result of `PredicateStringComparisons.patch`.
-swift-foundation selects the module name of its expansions when the plugin is compiled. One compiler
-serves WebAssembly and iOS programs here, so the patch selects the name from the build configuration
+swift-foundation selects the module name of its expansions when the plugin is compiled. A plugin can
+serve a compiler for WebAssembly and one for iOS, so the patch selects the name from the build configuration
 that the compiler passes to each expansion. It selects `FoundationEssentials` for `wasm32` and
 `Foundation` for every other target.
 
 For `Foundation`, the string comparisons get the qualifier too, because Apple's module declares
 their builders, and a predicate can call `evaluate` on another predicate. Expansions for `wasm32`
 stay the same.
-
-`LocaleEnvironment.patch` applies to the same pinned swift-foundation revision. Packaging applies it
-to a copy of `Sources/FoundationEssentials` and rebuilds the module for the WASM SDK. Without the
-patch, a guest's `Locale.current` is always `en_001` on platforms without CoreFoundation
-preferences. With it, the current locale follows `LC_ALL` and then `LANG`, as in POSIX.
-
-A value such as `de_DE.UTF-8` loses its codeset and keeps any `@` keywords. An empty value and the
-`C` and `POSIX` locales keep `en_001`. Preferred languages follow the same locale, such as `de-DE`.
-The patch adds no declarations, so the module interface and the SDK's compiled module stay the same.
 
 Both native restriction patches participate in source and native-cache identities. The bundled
 macro patch and the patches of the Observation and Foundation macros participate in the macro cache

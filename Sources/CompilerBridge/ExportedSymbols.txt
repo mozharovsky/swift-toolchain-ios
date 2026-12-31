@@ -1,0 +1,24 @@
+# The functions that SwiftCompilerBridge exports, in the format of the linker.
+#
+# The linker keeps every exported function and all code that it can reach. A name that is missing here
+# is absent from the library. A name that nobody calls makes the library larger.
+
+# Callers compare the version of the C interface before any other call.
+_swift_compiler_abi_version
+
+# A caller compiles a program to an object file.
+_swift_compiler_frontend
+
+# Every result of the functions above and below owns a message that the caller releases.
+_swift_compiler_release
+
+# An editor completes source text, stops a completion, and drops the state of the last one.
+_swift_compiler_complete
+_swift_compiler_cancel_completion
+_swift_compiler_reset_completion
+
+# An editor reads the references and the diagnostics of a file.
+_swift_compiler_annotate
+
+# The library that loads macros, _CompilerSwiftLibraryPluginProvider, asks for the path of a plugin.
+_swift_toolchain_copy_bundled_plugin_path

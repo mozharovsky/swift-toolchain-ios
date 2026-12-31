@@ -105,6 +105,24 @@ if(BUILD_TESTING)
       "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/repeatable-archive-tests"
       -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/RepeatableArchives.cmake")
     set_tests_properties(RepeatableArchives PROPERTIES TIMEOUT 20)
+    # The fixture defines every listed function and one more, which only the list can hide.
+    include("${CMAKE_SOURCE_DIR}/CMake/BridgeExports.cmake")
+    toolchain_bridge_exports(bridge_functions)
+    set(bridge_fixture "int unlisted_function(void) { return 0; }\n")
+    foreach(symbol IN LISTS bridge_functions)
+      string(SUBSTRING "${symbol}" 1 -1 function)
+      string(APPEND bridge_fixture "int ${function}(void) { return 0; }\n")
+    endforeach()
+    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/BridgeExports.c"
+      CONTENT "${bridge_fixture}" @ONLY)
+    foreach(target ListedExportsFixture UnlistedExportsFixture)
+      add_library(${target} SHARED "${CMAKE_CURRENT_BINARY_DIR}/BridgeExports.c")
+    endforeach()
+    target_link_options(ListedExportsFixture PRIVATE
+      "LINKER:-exported_symbols_list,${TOOLCHAIN_BRIDGE_EXPORTS_FILE}")
+    set(bridge_export_arguments
+      "-DTOOLCHAIN_TEST_LISTED_LIBRARY=$<TARGET_FILE:ListedExportsFixture>"
+      "-DTOOLCHAIN_TEST_UNLISTED_LIBRARY=$<TARGET_FILE:UnlistedExportsFixture>")
     file(GLOB_RECURSE native_sources CONFIGURE_DEPENDS
       "${CMAKE_SOURCE_DIR}/Sources/CompilerBridge/*.cpp"
       "${CMAKE_SOURCE_DIR}/Sources/CompilerBridge/*.h"
@@ -129,6 +147,10 @@ if(BUILD_TESTING)
   add_test(NAME SwiftReleaseIdentity
     COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
       -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/SwiftRelease.cmake")
+  add_test(NAME BridgeExports
+    COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+      ${bridge_export_arguments}
+      -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/BridgeExports.cmake")
   add_test(NAME UpstreamPatchContexts
     COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
       -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/PatchContexts.cmake")
@@ -158,13 +180,6 @@ if(BUILD_TESTING)
   add_test(NAME ArtifactMetadata
     COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
       -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ArtifactMetadata.cmake")
-  if(TOOLCHAIN_TEST_LLC)
-    add_test(NAME WebAssemblyStackify
-      COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-        "-DTOOLCHAIN_TEST_LLC=${TOOLCHAIN_TEST_LLC}"
-        "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/stackify-tests"
-        -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/WebAssemblyStackify.cmake")
-  endif()
   if(APPLE AND TOOLCHAIN_TEST_FRAMEWORKS AND TOOLCHAIN_TEST_SIMULATOR AND TOOLCHAIN_BOOTSTRAP_ROOT)
     add_test(NAME Arm64Objects
       COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
@@ -265,35 +280,15 @@ if(BUILD_TESTING)
       InlinedCallFiles WeakMembers MissingMembers TypeSizes DeprecatedUses CompletionRows
       BuildReferences
       PROPERTIES TIMEOUT 300)
-    if(TOOLCHAIN_TEST_WASM_SDK)
-      add_test(NAME ExistentialMetatypeCasts
-        COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-          "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/existential-metatype-tests"
-          "-DTOOLCHAIN_TEST_FRAMEWORKS=${TOOLCHAIN_TEST_FRAMEWORKS}"
-          "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
-          "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
-          "-DTOOLCHAIN_TEST_WASM_SDK=${TOOLCHAIN_TEST_WASM_SDK}"
-          -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ExistentialMetatypeCasts.cmake")
-      set_tests_properties(ExistentialMetatypeCasts PROPERTIES TIMEOUT 300)
-    endif()
+    add_test(NAME ExistentialMetatypeCasts
+      COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+        "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/existential-metatype-tests"
+        "-DTOOLCHAIN_TEST_FRAMEWORKS=${TOOLCHAIN_TEST_FRAMEWORKS}"
+        "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
+        "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
+        -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ExistentialMetatypeCasts.cmake")
+    set_tests_properties(ExistentialMetatypeCasts PROPERTIES TIMEOUT 300)
   endif()
-  add_test(NAME GuestBuiltins
-    COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-      "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/guest-builtins-tests"
-      -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/GuestBuiltins.cmake")
-  add_test(NAME GuestFoundation
-    COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-      "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/guest-foundation-tests"
-      -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/GuestFoundation.cmake")
-  add_test(NAME PayloadCodecToolchain
-    COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-      "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/payload-codec-tests"
-      -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/PayloadCodec.cmake")
-  set_tests_properties(PayloadCodecToolchain PROPERTIES TIMEOUT 20)
-  add_test(NAME PayloadEncoding
-    COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-      "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/payload-encoding-tests"
-      -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/PayloadEncoding.cmake")
   add_test(NAME ProducerCacheManifest
     COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
       "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cache-manifest-tests"

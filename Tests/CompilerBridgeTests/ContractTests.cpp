@@ -32,8 +32,8 @@ void checkArguments() {
   const int before = test_backend::callCount();
   const char *invalid[] = {nullptr};
   auto first = swift_compiler_frontend(0, nullptr);
-  auto second = swift_compiler_link(1, nullptr);
-  auto third = swift_compiler_autolink(1, invalid);
+  auto second = swift_compiler_frontend(1, nullptr);
+  auto third = swift_compiler_frontend(1, invalid);
   expect(first.exitCode != 0 && second.exitCode != 0 && third.exitCode != 0,
          "Incomplete argument vectors must fail.");
   expect(first.canRunAgain && second.canRunAgain && third.canRunAgain,
@@ -84,28 +84,18 @@ void checkBridgeArguments() {
   release(none);
 }
 
-/// All three native entry points must share one lock because their upstream state is shared.
+/// Calls from several threads must share one lock because the state of the compiler is shared.
 void checkSerialization() {
   std::atomic<bool> start{false};
   std::vector<std::thread> threads;
   for (int index = 0; index < 9; ++index) {
-    threads.emplace_back([&start, index] {
+    threads.emplace_back([&start] {
       while (!start.load()) {
         std::this_thread::yield();
       }
       const char *arguments[] = {"valid"};
       for (int repeat = 0; repeat < 3; ++repeat) {
-        SwiftCompilerResult result{};
-        switch (index % 3) {
-        case 0:
-          result = swift_compiler_frontend(1, arguments);
-          break;
-        case 1:
-          result = swift_compiler_link(1, arguments);
-          break;
-        default:
-          result = swift_compiler_autolink(1, arguments);
-        }
+        auto result = swift_compiler_frontend(1, arguments);
         expect(result.exitCode == 0 && result.canRunAgain, "A serialized operation failed.");
         release(result);
       }
@@ -354,23 +344,20 @@ void checkAnnotation() {
   release(running);
 }
 
-/// No entry point may touch compiler state after LLD reports that it cannot run again.
+/// No entry point may touch compiler state after the backend reports that it cannot run again.
 void checkStickyFailure() {
   const char *failure[] = {"nonreusable"};
   const char *valid[] = {"valid"};
-  auto result = swift_compiler_link(1, failure);
+  auto result = swift_compiler_frontend(1, failure);
   expect(result.exitCode != 0 && !result.canRunAgain, "The nonreusable status was discarded.");
   release(result);
   const int before = test_backend::callCount();
   auto frontend = swift_compiler_frontend(1, valid);
-  auto linker = swift_compiler_link(1, valid);
-  auto autolink = swift_compiler_autolink(1, valid);
   auto request = completionRequest(20, valid, "let a = 1");
   auto completion = swift_compiler_complete(&request);
   auto annotationInput = annotationRequest(21, valid, "let a = 1");
   auto annotation = swift_compiler_annotate(&annotationInput);
-  expect(!frontend.canRunAgain && !linker.canRunAgain && !autolink.canRunAgain &&
-             !completion.canRunAgain && !annotation.canRunAgain,
+  expect(!frontend.canRunAgain && !completion.canRunAgain && !annotation.canRunAgain,
          "A poisoned compiler session was reused.");
   expect(documentContains(completion, "\"status\":\"failure\"") &&
              documentContains(annotation, "\"status\":\"failure\""),
@@ -379,8 +366,6 @@ void checkStickyFailure() {
   release(annotation);
   expect(test_backend::callCount() == before, "A poisoned session reached the native backend.");
   release(frontend);
-  release(linker);
-  release(autolink);
 }
 
 } // namespace

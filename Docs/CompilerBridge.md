@@ -1,19 +1,18 @@
 # Compiler bridge
 
-`Sources/CompilerBridge/SwiftCompilerBridge.h` declares C ABI version 5. An embedding application
-checks `swift_compiler_abi_version()` before calling the frontend, object reader, WebAssembly
-linker, completion, or annotation. The real backend uses Swift's `performFrontend`,
-`autolink_extract_main`, and `lldMain`. Completion uses Swift's IDE inspection instance, and
+`Sources/CompilerBridge/SwiftCompilerBridge.h` declares C ABI version 6. An embedding application
+checks `swift_compiler_abi_version()` before calling the frontend, completion, or annotation. The
+real backend uses Swift's `performFrontend`. Completion uses Swift's IDE inspection instance, and
 annotation type-checks with a compiler instance and Swift's source entity walker, then runs Swift's
 mandatory SIL diagnostic passes. It does not implement a replacement Swift parser or interpreter.
 
-The frontend writes a WebAssembly object for the WASI target and a Mach-O object for an arm64 Apple
-target, such as `arm64-apple-ios26.0`. The linker entry point links only WebAssembly programs.
+The frontend writes a Mach-O object for an arm64 Apple target, such as `arm64-apple-ios26.0`. It has
+no backend for WebAssembly, and the bridge does not link programs.
 
 Version 2 adds semantic completion, version 3 adds semantic annotation, and version 4 adds the
 [options for Objective-C methods](#objective-c-methods). Version 5 adds the option for the
-[references from a build](#references-from-a-build). The earlier operations and their result layout
-are unchanged.
+[references from a build](#references-from-a-build). Version 6 removes `swift_compiler_autolink` and
+`swift_compiler_link`. The other operations and their result layout are unchanged.
 
 The bridge links Swift's compiler implementation modules and initializes them once before entering
 the frontend. This registers the AST and SIL classes, analyses, and optimization passes that the
@@ -32,21 +31,20 @@ message and marks the process's compiler session nonreusable.
 
 Every compiler operation shares one mutex because the upstream libraries retain global state. This
 includes completion, its reset, and annotation. Separate threads may call the bridge, but their
-compiler operations execute in sequence. Consumers must not bypass that sequence by calling Swift or
-LLD directly at the same time. When bundled macros are enabled, submit compiler work from a worker
+compiler operations execute in sequence. Consumers must not bypass that sequence by calling Swift
+directly at the same time. When bundled macros are enabled, submit compiler work from a worker
 queue and keep the main queue available. Macro callbacks synchronously enter the upstream server on
 its required main actor. Blocking the main queue while waiting for another compiler call can prevent
 those callbacks from completing.
 
 A nonzero exit code can be an ordinary source or argument error. `canRunAgain` distinguishes a
-reusable failure from an invalidated native session. Once LLD reports a nonreusable result, later
-frontend, linker, object-reader, completion, and annotation calls fail before entering the backend.
-No API restores a nonreusable session. `swift_compiler_reset_completion` only drops completion
-caches.
+reusable failure from an invalidated native session. After a nonreusable result, later
+frontend, completion, and annotation calls fail before entering the backend. No API restores a
+nonreusable session. `swift_compiler_reset_completion` only drops completion caches.
 
 Fatal compiler failures can still terminate the process. The C++ boundary does not promise exception,
 assertion, signal, or out-of-memory recovery. Frontend diagnostics are captured after compiler setup.
-Early setup errors and detailed object-reader errors may also use standard error.
+Early setup errors may also use standard error.
 
 ## Native profile
 
