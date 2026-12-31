@@ -1,0 +1,38 @@
+name: Library sizes
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release whose frameworks are compared with the limits of this branch.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sizes:
+    name: Compare the frameworks with their limits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      SWIFT_IMAGE: swift:6.4.0-noble@sha256:64bab762bc73a3fda6d9ebc559258bd6d7660c10a705bb25ecacad2f99d066f9
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Download the manifest of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir .cache
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern ArtifactManifest.json --dir .cache
+      - name: Compare the sizes
+        run: |
+          docker run --rm --volume "$PWD:/repository" --workdir /repository "$SWIFT_IMAGE" \
+            swift run toolchain check-library-sizes .cache/ArtifactManifest.json

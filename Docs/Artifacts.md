@@ -85,6 +85,7 @@ mise exec -- cmake \
   -DTOOLCHAIN_ARTIFACT_VERSION=0.1.0 \
   -P CMake/PackageArtifacts.cmake
 swift run toolchain verify-artifact-manifest "$TOOLCHAIN_ARTIFACT_OUTPUT/ArtifactManifest.json"
+swift run toolchain check-library-sizes "$TOOLCHAIN_ARTIFACT_OUTPUT/ArtifactManifest.json"
 mise exec -- cmake -DTOOLCHAIN_ARTIFACT_OUTPUT="$TOOLCHAIN_ARTIFACT_OUTPUT" \
   -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
   -P CMake/VerifyArtifacts.cmake
@@ -112,6 +113,16 @@ Artifact schema 2 requires device and simulator slices for every framework. Each
 XCFramework identifier, native compiler triple, executable checksum, and executable size. Schema 1
 metadata remains readable for existing device-only releases. The toolchain input lock and notice
 index have independent schemas.
+
+## Size limits
+
+`LibrarySizeLimits.json` gives the largest size in bytes of each framework's executable on a device.
+`toolchain check-library-sizes` prints the size of every framework. It fails if one is above its
+limit, if a framework has no limit, or if a limit names no framework. Run it before you publish a
+release. The workflow `Library sizes` repeats it for a published release.
+
+If a framework must grow, raise its limit in the change that makes it larger. If a change makes it
+smaller, lower the limit to about two percent above the new size.
 
 ## Read a crash report
 

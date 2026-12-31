@@ -901,7 +901,7 @@ struct ArtifactManifestTests {
     /// - Parameter edit: An optional mutation applied after converting every framework.
     /// - Returns: The decoded manifest, which may intentionally contain invalid metadata.
     /// - Throws: Fixture conversion or the requested mutation fails.
-    private static func platformFixture(
+    static func platformFixture(
         _ edit: (inout [String: Any]) throws -> Void = { _ in },
     ) throws -> ArtifactManifest {
         try modified { object in
@@ -938,7 +938,7 @@ struct ArtifactManifestTests {
 
     /// Current pinned inputs prevent fixture data from silently diverging from supported compiler
     /// releases.
-    private static func fixture() throws -> ArtifactManifest {
+    static func fixture() throws -> ArtifactManifest {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let inputs = try ToolchainConfiguration
