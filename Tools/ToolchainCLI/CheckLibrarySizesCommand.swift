@@ -2,7 +2,7 @@ import ArgumentParser
 import Foundation
 import ToolchainSupport
 
-/// Prints the size of every framework in a release and fails if one is above its limit.
+/// The check before a release that no framework is above its size limit.
 struct CheckLibrarySizesCommand: ParsableCommand {
     /// The command reads only the manifest, so a release needs no download of its archives.
     static let configuration = CommandConfiguration(commandName: "check-library-sizes")

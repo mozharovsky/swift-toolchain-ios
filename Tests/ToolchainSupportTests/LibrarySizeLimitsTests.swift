@@ -16,16 +16,18 @@ struct LibrarySizeLimitsTests {
         #expect(sizes.filter(\.exceedsLimit).map(\.name) == ["SwiftCompilerBridge"])
     }
 
-    /// Uses the device executable of a release with two platforms.
+    /// Uses the device executable of a release with two platforms in either order.
     ///
+    /// - Parameter deviceFirst: Whether the manifest lists the device before the simulator.
     /// - Throws: The manifest fixture cannot be created, or the check fails.
-    @Test func readsDeviceSlice() throws {
+    @Test(arguments: [true, false])
+    func readsDeviceSlice(deviceFirst: Bool) throws {
         let manifest = try ArtifactManifestTests.platformFixture { object in
             var artifacts = try #require(object["artifacts"] as? [[String: Any]])
             var slices = try #require(artifacts[0]["slices"] as? [[String: Any]])
             slices[0]["binaryBytes"] = 150
             slices[1]["binaryBytes"] = 900
-            artifacts[0]["slices"] = slices
+            artifacts[0]["slices"] = deviceFirst ? slices : slices.reversed()
             object["artifacts"] = artifacts
         }
         let sizes = try LibrarySizeLimits(bytes: Self.limits(for: manifest)).check(manifest)
