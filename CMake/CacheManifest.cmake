@@ -6,7 +6,7 @@ function(toolchain_native_inputs output)
   set(paths CMake/Inputs.cmake Toolchain.lock.json Patches/DisableImmediateExecution.patch
     Patches/AppleFileSystemMetadata.patch CMake/IncludeAppleFileSystemMetadata.cmake
     Patches/RestrictedSwiftNativeProfile.patch Patches/RestrictedLLVMNativeProfile.patch
-    Patches/WebAssemblyMultiDefStackify.patch Patches/TupleArgumentLabels.patch
+    Patches/TupleArgumentLabels.patch
     Patches/ExistentialMetatypeConformances.patch Patches/NoncopyableTypeCasts.patch
     Patches/NoncopyableForcedCasts.patch Patches/InlinedCallFiles.patch
     Patches/ObjectiveCAsyncThunks.patch Patches/ResultBuilderClosureErrors.patch

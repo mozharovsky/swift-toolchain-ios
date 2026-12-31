@@ -11,7 +11,7 @@
 
 namespace {
 
-/// LLVM and LLD retain global state, so all callers share one operation lock.
+/// Swift and LLVM retain global state, so all callers share one operation lock.
 std::mutex operationMutex;
 
 /// A native failure can invalidate more than the operation that first observed it.
@@ -205,14 +205,6 @@ SwiftCompilerResult swift_compiler_frontend(int32_t count, const char *const *ar
     return swift_toolchain::runFrontend(remaining.count(), remaining.values.data(),
                                         remaining.options, remaining.referencesPath);
   });
-}
-
-SwiftCompilerResult swift_compiler_autolink(int32_t count, const char *const *arguments) noexcept {
-  return invoke(count, arguments, swift_toolchain::runAutolink);
-}
-
-SwiftCompilerResult swift_compiler_link(int32_t count, const char *const *arguments) noexcept {
-  return invoke(count, arguments, swift_toolchain::runLinker);
 }
 
 SwiftCompilerResult

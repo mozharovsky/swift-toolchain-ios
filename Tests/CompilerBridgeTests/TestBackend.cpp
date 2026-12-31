@@ -30,7 +30,7 @@ swift_toolchain::BackendResult respond(const char *argument) {
     return {1, true, "The test source is invalid."};
   }
   if (std::strcmp(argument, "nonreusable") == 0) {
-    return {1, false, "The test linker cannot be reused."};
+    return {1, false, "The test session cannot be reused."};
   }
   return {0, true, std::string("a\0b", 3)};
 }
@@ -56,14 +56,6 @@ swift_toolchain::runFrontend(int32_t count, const char *const *arguments,
     }
     return {0, true, message};
   }
-  return respond(arguments[0]);
-}
-
-swift_toolchain::BackendResult swift_toolchain::runAutolink(int32_t, const char *const *arguments) {
-  return respond(arguments[0]);
-}
-
-swift_toolchain::BackendResult swift_toolchain::runLinker(int32_t, const char *const *arguments) {
   return respond(arguments[0]);
 }
 

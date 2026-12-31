@@ -1,7 +1,5 @@
 # These library targets satisfy the pinned frontend and bridge link closure.
 set(TOOLCHAIN_NATIVE_LIBRARIES
-  lldWasm
-  lldCommon
   clangTooling
   clangToolingRefactor
   clangToolingRefactoring
@@ -40,14 +38,8 @@ set(TOOLCHAIN_NATIVE_LIBRARIES
   clangRewrite
   clangLex
   clangBasic
-  LLVMWebAssemblyCodeGen
   LLVMAsmPrinter
-  LLVMWebAssemblyAsmParser
-  LLVMWebAssemblyDisassembler
   LLVMMCDisassembler
-  LLVMWebAssemblyUtils
-  LLVMWebAssemblyDesc
-  LLVMWebAssemblyInfo
   LLVMAArch64CodeGen
   LLVMAArch64AsmParser
   LLVMAArch64Disassembler

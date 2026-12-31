@@ -45,7 +45,7 @@ function(toolchain_native_compiler_identity output)
 endfunction()
 
 if(NOT TOOLCHAIN_PROGRAM_TARGET STREQUAL "wasm32-unknown-wasip1")
-  message(FATAL_ERROR "The current recipes emit wasm32-unknown-wasip1 programs.")
+  message(FATAL_ERROR "The current recipes package the WASM SDK for wasm32-unknown-wasip1.")
 endif()
 
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/DisableImmediateExecution.patch"
@@ -86,8 +86,6 @@ file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/AlwaysWarnDeprecated.patch"
   TOOLCHAIN_ALWAYS_WARN_PATCH_SHA256)
 file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/RestrictedLLVMNativeProfile.patch"
   TOOLCHAIN_RESTRICTED_LLVM_PATCH_SHA256)
-file(SHA256 "${TOOLCHAIN_REPOSITORY_ROOT}/Patches/WebAssemblyMultiDefStackify.patch"
-  TOOLCHAIN_STACKIFY_PATCH_SHA256)
 string(JSON TOOLCHAIN_SOURCE_COUNT LENGTH "${TOOLCHAIN_INPUTS}" sources)
 math(EXPR TOOLCHAIN_LAST_SOURCE "${TOOLCHAIN_SOURCE_COUNT} - 1")
 set(TOOLCHAIN_SOURCE_NAMES "")
@@ -125,8 +123,7 @@ foreach(index RANGE ${TOOLCHAIN_LAST_SOURCE})
       "${TOOLCHAIN_TYPE_SIZES_PATCH_SHA256}" "${TOOLCHAIN_TYPE_SIZE_OPTION_PATCH_SHA256}"
       "${TOOLCHAIN_ALWAYS_WARN_PATCH_SHA256}")
   elseif(name STREQUAL "llvm-project")
-    set(patches "${TOOLCHAIN_METADATA_PATCH_SHA256}" "${TOOLCHAIN_RESTRICTED_LLVM_PATCH_SHA256}"
-      "${TOOLCHAIN_STACKIFY_PATCH_SHA256}")
+    set(patches "${TOOLCHAIN_METADATA_PATCH_SHA256}" "${TOOLCHAIN_RESTRICTED_LLVM_PATCH_SHA256}")
   endif()
   # One digest stands for all patches, because the identity is a directory name and file systems
   # limit such a name to 255 characters.

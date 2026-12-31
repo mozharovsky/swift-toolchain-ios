@@ -189,7 +189,8 @@ records configuration, patch, SDK, archive, and executable identities. The gener
 exposes one local `SwiftCompilerArtifacts` product for integration checks.
 
 The manifest's `bridgeABI` repeats the version in the bridge header that the libraries were built
-with. Versions 4 and 5 add arguments and no entry point.
+with. Versions 4 and 5 add arguments and no entry point. Version 6 removes the linker and the
+object reader.
 
 `Sources/CompilerBridge/ExportedSymbols.txt` lists the functions that the compiler bridge exports.
 The linker removes code that none of them can reach. Packaging and verification fail if the library
@@ -206,10 +207,6 @@ records the archive as `librarySymbols`. Earlier releases omit the record.
 
 Every file in an archive has the time of the producer commit, and `Info.plist` lists the device slice
 first. Packaging the same binaries again from the same commit gives the same archive checksums.
-
-The manifest records `webAssemblyStackifyPatchSHA256` for the backported WebAssembly
-stackification fix. Manifests from earlier releases omit it. Their compilers can produce wrong
-overflow checks when a program enables the wide-arithmetic target feature.
 
 The manifest records `tupleArgumentLabelsPatchSHA256` for the type checker fix in
 `TupleArgumentLabels.patch`. Manifests from earlier releases omit it. Their compilers crash on a
