@@ -36,6 +36,5 @@ Use small stacked changes when a feature needs several reviewable steps. Follow 
 template and report checks that could not run. Resolve review findings with new signed commits.
 Maintainers perform merges and release publication.
 
-Compiler production additionally requires the standalone Swift 6.4.0 release and its matching
-WebAssembly SDK. Select Xcode through `DEVELOPER_DIR` and keep the machine's global selection
-unchanged.
+Compiler production additionally requires the standalone Swift 6.4.0 release. Select Xcode through
+`DEVELOPER_DIR` and keep the machine's global selection unchanged.
