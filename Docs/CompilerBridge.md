@@ -203,6 +203,20 @@ The compiler reports only uses that it checks. It reports nothing in these place
 
 An option of the compiler still applies to the warning. For example, `-suppress-warnings` removes it.
 
+## Constant ranges
+
+The initializer `ForEach.init(_:content:)` of SwiftUI reads its range only once. SwiftUI therefore
+marks it with `@_semantics("swiftui.requires_constant_range")`, and the compiler warns about a call
+such as `ForEach(0 ..< count)`. The warning needs no option, and it has no diagnostic group.
+
+A bound is constant if it consists of literals and operators. Every name counts as a bound that can
+change, even a constant. The warning has one of two messages.
+
+- "non-constant range: argument must be an integer literal" has the place of an integer that can
+  change.
+- "non-constant range: not an integer range" has the place of any other expression, such as a
+  variable of type `Range<Int>`.
+
 ## Completion
 
 `swift_compiler_complete` lists the completions at a cursor for an editor. Its request names the

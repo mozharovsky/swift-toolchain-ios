@@ -213,6 +213,21 @@ that matches an enum case. `-suppress-warnings` still removes the warning.
 The warning stays in the group `DeprecatedDeclaration`, so its text is the same as before. Swift has no
 such option. Keep the patch as long as an application passes it.
 
+`ConstantRangeWarnings.patch` applies to the same Swift revision. It adds the warning for a range
+that can change to `ConstantnessSemaDiagnostics.cpp`, which already checks the arguments of `os_log`
+and the orderings of atomic operations. SwiftUI marks the initializers that need a constant range
+with `@_semantics("swiftui.requires_constant_range")`. The compiler of Xcode reads this attribute.
+Swift's open sources ignore it, so an application that compiles SwiftUI programs gets no warning.
+
+The patch follows the behavior of Xcode 27.2. A marked function can take several ranges, and the
+compiler checks each parameter whose type has the name `Range` or `ClosedRange`. If the function
+passes such a parameter to another marked function, the range counts as constant there. So does the
+result of a function with `@_semantics("constant_evaluable")`.
+
+The warnings differ from those of Xcode in one case. If the source only names a method or an
+initializer, as in `let run = printer.run`, Xcode adds a warning without a place. The patched compiler
+reports nothing there. Remove the patch when the pinned revision has the warning.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

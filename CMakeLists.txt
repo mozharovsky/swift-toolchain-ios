@@ -261,6 +261,13 @@ if(BUILD_TESTING)
         "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
         "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
         -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/DeprecatedUses.cmake")
+    add_test(NAME ConstantRanges
+      COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+        "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/constant-range-tests"
+        "-DTOOLCHAIN_TEST_FRAMEWORKS=${TOOLCHAIN_TEST_FRAMEWORKS}"
+        "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
+        "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
+        -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/ConstantRanges.cmake")
     add_test(NAME IndirectArguments
       COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
         "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/indirect-argument-tests"
@@ -277,8 +284,8 @@ if(BUILD_TESTING)
         -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/InlinedCallFiles.cmake")
     set_tests_properties(Arm64Objects AnnotationLocations ObjectiveCMethods
       ObjectiveCAsyncMethods ObjectiveCGenericCasts ResultBuilderClosures IndirectArguments
-      InlinedCallFiles WeakMembers MissingMembers TypeSizes DeprecatedUses CompletionRows
-      BuildReferences
+      InlinedCallFiles WeakMembers MissingMembers TypeSizes DeprecatedUses ConstantRanges
+      CompletionRows BuildReferences
       PROPERTIES TIMEOUT 300)
     add_test(NAME ExistentialMetatypeCasts
       COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"

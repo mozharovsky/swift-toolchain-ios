@@ -1,0 +1,110 @@
+SwiftUI marks initializers such as `ForEach.init(_:content:)` with the attribute
+`@_semantics("swiftui.requires_constant_range")`. They read their range only once, so a range that
+changes later leaves the view as it was. The compiler of Xcode warns if a call passes a range that
+can change. The open sources of Swift ignore the attribute.
+
+This patch adds the warning. A bound is constant if it consists of literals and operators, as in
+`0 ..< 2 * 3`. Every name counts as a bound that can change, even a constant. The patch extends the
+check that Swift already makes for the arguments of `os_log` and for the orderings of atomic
+operations. It reports the operand and not the call. A program can mark its own functions too.
+
+The compiler forms a call itself if the source only names a method or an initializer, as in
+`let run = printer.run`. The patched compiler reports nothing there, because the warning would have no
+place.
+
+Origin: written for this repository from the behavior of Xcode 27.2. Swift has no such check.
+
+--- a/include/swift/AST/DiagnosticsSema.def
++++ b/include/swift/AST/DiagnosticsSema.def
+@@ -8132,7 +8132,16 @@
+       "ordering argument must be a static method or property of %0",
+       (Identifier))
+ 
++//------------------------------------------------------------------------------
++// MARK: Constant ranges
+ //------------------------------------------------------------------------------
++
++WARNING(nonconstant_range_bound, none,
++        "non-constant range: argument must be an integer literal", ())
++WARNING(nonconstant_range, none,
++        "non-constant range: not an integer range", ())
++
++//------------------------------------------------------------------------------
+ // MARK: access notes
+ //------------------------------------------------------------------------------
+ 
+--- a/include/swift/AST/SemanticAttrs.def
++++ b/include/swift/AST/SemanticAttrs.def
+@@ -95,6 +95,7 @@
+ SEMANTICS_ATTR(OSLOG_REQUIRES_CONSTANT_ARGUMENTS, "oslog.requires_constant_arguments")
+ SEMANTICS_ATTR(OSLOG_LOG_WITH_LEVEL, "oslog.log_with_level")
+ SEMANTICS_ATTR(ATOMICS_REQUIRES_CONSTANT_ORDERINGS, "atomics.requires_constant_orderings")
++SEMANTICS_ATTR(SWIFTUI_REQUIRES_CONSTANT_RANGE, "swiftui.requires_constant_range")
+ 
+ SEMANTICS_ATTR(TYPE_CHECKER_OPEN_EXISTENTIAL, "typechecker._openExistential(_:do:)")
+ SEMANTICS_ATTR(TYPE_CHECKER_TYPE, "typechecker.type(of:)")
+--- a/lib/Sema/ConstantnessSemaDiagnostics.cpp
++++ b/lib/Sema/ConstantnessSemaDiagnostics.cpp
+@@ -14,8 +14,9 @@
+ // specific APIs are compile-time constants (see below for the definition of
+ // constants). In particular, this code checks whether the new os_log APIs are
+ // invoked with constant arguments, and whether the primitive atomic operations
+-// are invoked with constant "orderings". These APIs are identified through
+-// @_semantics attributes.
++// are invoked with constant "orderings". It also warns if a function that
++// requires a constant range gets one that can change. These APIs are identified
++// through @_semantics attributes.
+ //
+ // A "compile-time constant" is either a literal (including
+ // string/integer/float/boolean/string-interpolation literal) or a call to a
+@@ -59,9 +60,17 @@
+   return (name == astContext.Id_OSLog || name == astContext.Id_OSLogType);
+ }
+ 
++/// Return true iff the given nominal type decl \p nominal has the name of a
++/// range with two bounds.
++static bool isRangeWithTwoBounds(NominalTypeDecl *nominal) {
++  Identifier name = nominal->getName();
++  return name.is("Range") || name.is("ClosedRange");
++}
++
+ /// Return true iff the parameter \p param of function \c funDecl is required to
+-/// be a constant. This is true if either the function is an os_log function or
+-/// it is an atomics operation and the parameter represents the ordering.
++/// be a constant. This is true if the function is an os_log function, if it is
++/// an atomics operation and the parameter represents the ordering, or if it
++/// requires a constant range and the parameter is a range.
+ static bool isParamRequiredToBeConstant(AbstractFunctionDecl *funcDecl, ParamDecl *param) {
+   assert(funcDecl && param && "funcDecl and param must not be null");
+   Type paramType;
+@@ -77,6 +86,11 @@
+     nominal = paramType->getNominalOrBoundGenericNominal();
+     return !nominal || !isOSLogDynamicObject(nominal);
+   }
++  if (hasSemanticsAttr(funcDecl, semantics::SWIFTUI_REQUIRES_CONSTANT_RANGE)) {
++    paramType = param->getTypeInContext();
++    nominal = paramType->getNominalOrBoundGenericNominal();
++    return nominal && isRangeWithTwoBounds(nominal);
++  }
+   if (!hasSemanticsAttr(funcDecl,
+                         semantics::ATOMICS_REQUIRES_CONSTANT_ORDERINGS))
+     return false;
+@@ -233,6 +247,18 @@
+     return;
+   }
+ 
++  // Warn about a range that can change.
++  if (hasSemanticsAttr(funcDecl, semantics::SWIFTUI_REQUIRES_CONSTANT_RANGE)) {
++    // The compiler forms a call itself if the source only names a method or an
++    // initializer. The arguments of this call have no place in the source.
++    if (errorLoc.isInvalid())
++      return;
++    diags.diagnose(errorLoc, exprType->isStdlibInteger()
++                                 ? diag::nonconstant_range_bound
++                                 : diag::nonconstant_range);
++    return;
++  }
++
+   // Diagnose os_log specific errors here.
+ 
+   // Diagnose primitive stdlib types.

@@ -437,6 +437,29 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Lets `verify-artifact-manifest` read releases that predate the warnings for ranges that
+    /// can change, without claiming them.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyConstantRangeWarningsPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "constantRangeWarningsPatchSHA256")
+        }
+        #expect(manifest.constantRangeWarningsPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Makes `verify-artifact-manifest` reject an identity of this patch that is not a complete
+    /// SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidConstantRangeWarningsPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["constantRangeWarningsPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -659,6 +682,8 @@ struct ArtifactManifestTests {
         #expect(restored.typeSizeLimitOptionPatchSHA256 == original.typeSizeLimitOptionPatchSHA256)
         #expect(
             restored.alwaysWarnDeprecatedPatchSHA256 == original.alwaysWarnDeprecatedPatchSHA256)
+        #expect(
+            restored.constantRangeWarningsPatchSHA256 == original.constantRangeWarningsPatchSHA256)
     }
 
     /// Development inputs must not select another archive or omit its transfer and integrity
@@ -980,6 +1005,7 @@ struct ArtifactManifestTests {
             typeSizeLimitsPatchSHA256: String(repeating: "c", count: 64),
             typeSizeLimitOptionPatchSHA256: String(repeating: "d", count: 64),
             alwaysWarnDeprecatedPatchSHA256: String(repeating: "b", count: 64),
+            constantRangeWarningsPatchSHA256: String(repeating: "e", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),
