@@ -5,12 +5,13 @@
 package struct LibrarySymbols: Codable, Equatable, Sendable {
     /// The basename of the archive, which is not a framework of the consumer's package.
     package let archive: String
-    /// The SHA-256 digest of the archive.
+    /// The SHA-256 digest of the archive. The manifest check reads only its form, and
+    /// `VerifyArtifacts.cmake` compares it with the file.
     package let checksum: String
     /// The size of the archive. An application does not contain it.
     package let archiveBytes: UInt64
 
-    /// Checks the name, the size, and the digest of the archive record.
+    /// Checks the record for ``ArtifactManifest/validate()`` without reading the archive.
     ///
     /// - Throws: ``ToolchainError`` if the record names another archive, an empty one, or an
     ///   invalid digest.

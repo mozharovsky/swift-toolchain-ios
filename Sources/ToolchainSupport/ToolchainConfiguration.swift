@@ -49,7 +49,9 @@ package struct ToolchainConfiguration: Codable, Equatable, Sendable {
             )
         }
         guard programTarget == "wasm32-unknown-wasip1" else {
-            throw .invalidConfiguration("The current profile emits wasm32-unknown-wasip1 programs.")
+            throw .invalidConfiguration(
+                "Keep the program target wasm32-unknown-wasip1 of the WASM SDK.",
+            )
         }
         let names = sources.map(\.name)
         guard Set(names).count == names.count else {

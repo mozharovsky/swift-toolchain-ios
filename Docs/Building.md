@@ -79,7 +79,7 @@ invariant leads to undefined behavior.
 
 LLVM and Clang are compiled with `-Os`, and Swift's libraries keep Swift's own options. The bridge
 is about 17 MB smaller than with `-O3` for LLVM and Clang. In a simulator, 18 small programs took
-about 4 percent more processor time to compile.
+2 to 3 percent more processor time to compile.
 
 Every stage compiles with the clang of the Xcode that `xcrun` selects. The lookup names Xcode's
 default toolchain, so neither a `cc` or `c++` earlier on `PATH` nor a Swift toolchain chosen through
