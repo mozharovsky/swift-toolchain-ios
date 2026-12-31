@@ -2,7 +2,7 @@
 function(toolchain_library_uuid output binary)
   execute_process(COMMAND xcrun dwarfdump --uuid "${binary}" OUTPUT_VARIABLE text
     COMMAND_ERROR_IS_FATAL ANY)
-  if(NOT text MATCHES "UUID: ([0-9A-F-]+) \\(arm64\\)")
+  if(NOT text MATCHES "UUID: ([0-9A-F-]+) \\([a-z0-9_]+\\)")
     message(FATAL_ERROR "The library ${binary} has no UUID.")
   endif()
   set(${output} "${CMAKE_MATCH_1}" PARENT_SCOPE)

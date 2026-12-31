@@ -5,7 +5,8 @@ package import Foundation
 /// An application contains every framework, so each of them counts toward its download. A larger
 /// framework needs a change of the limit, and a review sees that change.
 package struct LibrarySizeLimits: Equatable, Sendable {
-    /// The limits in bytes by framework name.
+    /// The limits in bytes by framework name. ``check(_:)`` requires exactly the names of the
+    /// manifest.
     package let bytes: [String: UInt64]
 
     /// Reads a JSON object with the name and the limit of every framework.
