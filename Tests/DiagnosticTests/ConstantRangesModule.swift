@@ -1,58 +1,59 @@
 // The check compiles this file as the module `Loops`, which `ConstantRanges.swift` imports. The
-// attribute asks the compiler for a warning if a call passes a range that can change.
+// attribute asks the compiler for a warning if a call passes a range that can change. The check
+// compiles the calls and never runs them, so the declarations only have the right types.
 // swiftformat:disable unusedArguments
 
-/// The part of a page that a loop or a label creates.
+/// The type of every value that a closure with ranges can hold.
 public protocol Part {}
 
-/// The part with a text.
+/// The part that fills the closure of a loop.
 public struct Label: Part {
-    /// Creates a label.
+    /// Creates a label and ignores the text. The text uses the index of the loop.
     public init(_ text: String) {}
 }
 
-/// The part that holds other parts.
+/// The part for a loop inside another closure, and the result of ``PartBuilder``.
 public struct Group: Part {
-    /// Creates a group with the parts of a closure.
+    /// Creates a group and never calls the closure. The compiler checks the ranges in it.
     public init(@PartBuilder parts: () -> Group) {}
 
-    /// Creates an empty group.
+    /// Creates the group that stands for any content.
     public init() {}
 }
 
-/// The result builder for closures and functions with several parts.
+/// The result builder that lets `ConstantRanges.swift` write several loops in one body.
 @resultBuilder public enum PartBuilder {
-    /// Joins the parts of a block.
+    /// Returns an empty group. The parts of the block are not kept.
     public static func buildBlock(_ parts: any Part...) -> Group { Group() }
 }
 
-/// The part that repeats its content for the elements of a collection.
+/// The part whose initializers differ in the attribute. It repeats nothing.
 public struct Loop<Data: RandomAccessCollection, ID: Hashable>: Part {
-    /// Creates a loop whose elements have their own identity. The data can change.
+    /// Accepts data that can change, because this initializer has no attribute.
     public init(
         _ data: Data, id: KeyPath<Data.Element, ID>,
         @PartBuilder content: (Data.Element) -> Group,
     ) {}
 }
 
-/// The loop over the numbers of a range.
+/// The loop with the initializer that most calls of the check use.
 public extension Loop where Data == Range<Int>, ID == Int {
-    /// Creates a loop over a range that must not change.
+    /// Requires a constant range and never calls the closure.
     @_semantics("swiftui.requires_constant_range")
     init(_ data: Range<Int>, @PartBuilder content: (Int) -> Group) {}
 }
 
-/// The part whose rows can be selected.
+/// The part with a marked range beside another argument.
 public struct Table: Part {
-    /// Creates a table over a range that must not change.
+    /// Requires a constant range without another value.
     @_semantics("swiftui.requires_constant_range")
     public init(_ data: Range<Int>, @PartBuilder content: (Int) -> Group) {}
 
-    /// Creates a table with one selected row.
+    /// Requires a constant range. The optional number can change.
     @_semantics("swiftui.requires_constant_range")
     public init(_ data: Range<Int>, selection: Int?, @PartBuilder content: (Int) -> Group) {}
 
-    /// Creates a table with several selected rows.
+    /// Requires a constant range. The set can change.
     @_semantics("swiftui.requires_constant_range")
     public init(_ data: Range<Int>, selection: Set<Int>, @PartBuilder content: (Int) -> Group) {}
 }

@@ -323,7 +323,8 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
 This check compiles `Tests/DiagnosticTests/ConstantRanges.swift` with the packaged simulator
 compiler. The file calls functions that require a constant range. A comment with `^` marks the place
 of each warning. The compiler must report these warnings at the marked lines and columns, and
-nothing else. The compiler of Xcode 27.2 reports the same places and texts.
+nothing else in this file. If a macro copies such a range, the compiler warns about the copy too. The
+check ignores that warning. The compiler of Xcode 27.2 reports the same places and texts.
 
 A compiler without `ConstantRangeWarnings.patch` reports no warning. The check uses the inputs of
 the result builder check, and the same configuration registers it with CTest.

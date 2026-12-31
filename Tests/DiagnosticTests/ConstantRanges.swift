@@ -1,7 +1,8 @@
 // The check compiles this file with the module of `ConstantRangesModule.swift`. A comment with `^`
 // marks the column of a warning in the code above it. The word `bound` stands for a bound that can
 // change, and `range` for an argument that is no range of integers. The compiler must report these
-// warnings and nothing else.
+// warnings and nothing else in this file. If a macro copies a range, the compiler warns about the
+// copy too, and the check ignores that warning.
 //
 // The compiler of Xcode 27.2 reports the same warnings at the same places.
 //
@@ -11,58 +12,57 @@
 
 import Loops
 
-/// The value with the members that the ranges read.
+/// The value whose members and calls are bounds that can change. No program runs this file, so
+/// their results do not matter.
 struct Box {
-    /// The elements whose number can change.
+    /// The elements for a bound with two members, `box.items.count`.
     var items = [1, 2, 3]
 
-    /// The number that can be missing.
+    /// The optional number for the left side of `??`. The compiler reports it as no integer range.
     var maybe: Int?
 
-    /// Returns a number.
+    /// The method for a bound that the compiler reports at the name of the method.
     func total() -> Int { 3 }
 
-    /// Returns a number for an index.
-    subscript(_ index: Int) -> Int { index }
-
-    /// Returns a number for a call of the value.
+    /// The call for a bound that the compiler reports at the parenthesis, because `box()` names no
+    /// method.
     func callAsFunction() -> Int { 3 }
 }
 
-/// The type with a function in a nested type.
+/// The outer type of a bound with a long path. The compiler reports the last name of the path.
 enum Limit {
-    /// The nested type.
+    /// The middle of the path.
     enum Inner {
-        /// Returns the number itself.
+        /// The last name of the path.
         static func of(_ number: Int) -> Int { number }
     }
 }
 
-/// The member of the type that the context gives to a bound.
+/// The member for a bound that the source writes without its type.
 extension Int {
-    /// The bound that an expression can name without its type.
+    /// The bound `.top`. Its value is constant, but the compiler reports the member.
     static var top: Int { 3 }
 }
 
-/// Returns a number.
+/// The function for the simplest call. The compiler does not look at its constant result.
 func number() -> Int { 3 }
 
-/// Returns a value of the type that the context asks for.
+/// The function whose result type comes only from the range. The compiler reports it as an integer.
 func generic<Value: ExpressibleByIntegerLiteral>() -> Value { 3 }
 
-/// Returns a function.
+/// The function for the bound `work()()`, whose outer call names no function.
 func work() -> () -> Int { { 3 } }
 
-/// Returns a number or fails.
+/// The function that needs `try` in a bound. It never fails.
 func load() throws -> Int { 3 }
 
-/// Returns a number after a suspension.
+/// The function that needs `await` in a bound. It never suspends.
 func loadLater() async -> Int { 3 }
 
-/// Returns a range or fails.
+/// The function that needs `try` for a whole range. It never fails.
 func loadRange() throws -> Range<Int> { 0..<3 }
 
-/// Returns the content of a row.
+/// The function that stands for the closure of a loop. This argument can change without a warning.
 func row(_ index: Int) -> Group { Group() }
 
 /// The constant whose name still counts as a bound that can change.
@@ -84,7 +84,7 @@ let constant = 3
     Loop(0..<3.self) { Label("\($0)") }
 }
 
-/// Uses names and members as bounds.
+/// Uses names and members as bounds. The compiler reports a path at its last member.
 @PartBuilder func names(_ n: Int, _ m: Int, _ box: Box, _ list: [Int]) -> Group {
     let local = 4
     Loop(0..<n) { Label("\($0)") }
@@ -131,7 +131,7 @@ let constant = 3
     //                  ^ bound
 }
 
-/// Uses operators that form no literal.
+/// Uses expressions that the compiler reports as a whole, even if they contain only literals.
 @PartBuilder func operators(_ n: Int, _ flag: Bool, _ maybe: Int?) -> Group {
     Loop(0..<(flag ? 2 : 3)) { Label("\($0)") }
     //             ^ bound
@@ -149,7 +149,7 @@ let constant = 3
     //               ^ bound
 }
 
-/// Uses calls as bounds.
+/// Uses calls as bounds. The compiler reports each of them, even with a literal as the argument.
 @PartBuilder func calls(_ n: Int, _ box: Box) -> Group {
     Loop(0..<number()) { Label("\($0)") }
     //       ^ bound
@@ -175,7 +175,7 @@ let constant = 3
     //           ^ bound
 }
 
-/// Names the module of a function or of a type.
+/// Names the module of a function or of a type. The place depends on the form of the name.
 @PartBuilder func modules(_ n: Int) -> Group {
     Loop(0..<Swift.max(1, n)) { Label("\($0)") }
     //       ^ bound
@@ -195,7 +195,7 @@ let constant = 3
     //                  ^ bound
 }
 
-/// Uses bounds that can fail or suspend.
+/// Uses `try` and `await` in bounds. The compiler reports the expression after the keyword.
 func effects() async throws {
     _ = Loop(0..<(try! load()), content: row)
     //                 ^ bound
@@ -275,7 +275,7 @@ func effects() async throws {
     //          ^ range
 }
 
-/// Passes ranges that can fail.
+/// Passes a whole range after `try`. The compiler does not look for constant bounds in it.
 func effectRanges() throws {
     _ = Loop(try! loadRange(), content: row)
     //            ^ range
@@ -285,7 +285,7 @@ func effectRanges() throws {
 
 // MARK: Calls
 
-/// Spells the call of a marked initializer in several ways.
+/// Spells the call of a marked initializer in the ways that the compiler checks.
 @PartBuilder func spellings(_ n: Int) -> Group {
     Loops.Loop(0..<n) { Label("\($0)") }
     //             ^ bound
@@ -344,10 +344,10 @@ func values(_ n: Int) {
 infix operator **: MultiplicationPrecedence
 infix operator <->: RangeFormationPrecedence
 
-/// The operator of the program with integers.
+/// The operator that joins two bounds, as `*` does.
 func ** (left: Int, right: Int) -> Int { left * right }
 
-/// The operator of the program that forms a range.
+/// The operator that forms a range, as `..<` does.
 func <-> (left: Int, right: Int) -> Range<Int> { left..<right }
 
 /// Uses operators of the program. They follow the rule for those of Swift.
@@ -358,7 +358,7 @@ func <-> (left: Int, right: Int) -> Range<Int> { left..<right }
     Loop(0 <-> 3) { Label("\($0)") }
 }
 
-/// Reads compiled and other clauses of `#if`.
+/// Uses ranges in clauses of `#if`. The compiler checks only the clause that it compiles.
 @PartBuilder func clauses(_ n: Int) -> Group {
     #if os(watchOS)
         Loop(0..<n) { Label("\($0)") }
@@ -393,7 +393,7 @@ macro ObservationIgnored() =
 
 /// The class with initial values that a macro copies.
 final class Page {
-    /// The number of rows.
+    /// The constant that the initial value below names.
     static let count = 3
 
     /// The loop over literals.
@@ -406,14 +406,14 @@ final class Page {
     //                           ^ bound
 }
 
-/// The function that is deprecated itself.
+/// The function that is deprecated itself. The warning about a range is no deprecation and stays.
 @available(*, deprecated)
 @PartBuilder func deprecated(_ n: Int) -> Group {
     Loop(0..<n) { Label("\($0)") }
     //       ^ bound
 }
 
-/// The function that no program can call.
+/// The function that no program can call. The compiler still checks its body.
 @available(*, unavailable)
 @PartBuilder func unavailable(_ n: Int) -> Group {
     Loop(0..<n) { Label("\($0)") }
@@ -442,11 +442,11 @@ func strict(_ n: Int) {
 @_semantics("swiftui.requires_constant_range")
 func marked(_ size: Int, _ range: Range<Int>, _ action: (Int) -> Group) {}
 
-/// The function with two ranges.
+/// The function with two ranges. The compiler can give a warning for each of them.
 @_semantics("swiftui.requires_constant_range")
 func pair(_ first: Range<Int>, _ second: ClosedRange<Int>) {}
 
-/// The function with ranges of other types.
+/// The function with ranges of other types. The attribute applies to each type of bound.
 @_semantics("swiftui.requires_constant_range")
 func others<Bound: Comparable>(_ first: Range<UInt8>, _ second: Range<Bound>) {}
 
@@ -465,7 +465,7 @@ func standard(size: Int = constant, range: Range<Int> = 0..<constant) {}
 @_semantics("constant_evaluable")
 func evaluated() -> Int { 3 }
 
-/// Calls the marked functions of the program.
+/// Calls the marked functions above with constant and with other arguments.
 func callMarked(_ n: Int, _ range: Range<Int>, _ closed: ClosedRange<Int>) {
     marked(n, 0..<3, row)
     marked(n, 0..<n, row)
@@ -504,26 +504,26 @@ func forward(_ range: Range<Int>, _ n: Int) {
     later()
 }
 
-/// The class with marked methods.
+/// The class whose marked initializer and method a subclass uses.
 class Printer {
-    /// Creates a printer.
+    /// The initializer that `super.init` calls.
     @_semantics("swiftui.requires_constant_range")
     init(_ range: Range<Int>) {}
 
-    /// Prints a range.
+    /// The method that the subclass overrides.
     @_semantics("swiftui.requires_constant_range")
     func run(_ range: Range<Int>) {}
 }
 
 /// The class whose override has no attribute.
 final class QuietPrinter: Printer {
-    /// Creates a printer for a number.
+    /// Passes a range that can change to the marked initializer.
     init(_ n: Int) {
         super.init(0..<n)
         //             ^ bound
     }
 
-    /// Prints a range. The attribute of the overridden method does not apply here.
+    /// Passes on its range. An override does not inherit the attribute, so the compiler reports it.
     override func run(_ range: Range<Int>) {
         super.run(range)
         //        ^ range
