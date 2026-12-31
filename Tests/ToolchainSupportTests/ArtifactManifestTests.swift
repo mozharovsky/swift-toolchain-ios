@@ -677,6 +677,29 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Reads releases that contain the names of their functions in the frameworks.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyLibrarySymbols() throws {
+        let manifest = try Self.modified { object in object.removeValue(forKey: "librarySymbols") }
+        #expect(manifest.librarySymbols == nil)
+        try manifest.validate()
+    }
+
+    /// The symbols must have a complete identity, because nobody needs them before a crash report.
+    ///
+    /// - Parameter field: The field with an invalid value.
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test(arguments: ["archive", "archiveBytes", "checksum"])
+    func rejectsInvalidLibrarySymbols(_ field: String) throws {
+        let manifest = try Self.modified { object in
+            var symbols = try #require(object["librarySymbols"] as? [String: Any])
+            symbols[field] = field == "archiveBytes" ? 0 : "invalid"
+            object["librarySymbols"] = symbols
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Both arm64 environments retain independent executable identities in the release contract.
     ///
     /// - Throws: Fixture conversion or validation fails.
@@ -973,6 +996,11 @@ struct ArtifactManifestTests {
             macroBuildSupport: MacroBuildSupport(
                 archive: "MacroBuildSupport.zip",
                 checksum: String(repeating: "f", count: 64),
+                archiveBytes: 100,
+            ),
+            librarySymbols: LibrarySymbols(
+                archive: "LibrarySymbols.zip",
+                checksum: String(repeating: "a", count: 64),
                 archiveBytes: 100,
             ),
             artifacts: names.map { name in

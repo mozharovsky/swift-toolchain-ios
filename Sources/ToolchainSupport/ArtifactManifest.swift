@@ -182,6 +182,10 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     package let inputs: ToolchainConfiguration
     /// Native macro build inputs remain outside the application's SwiftPM product.
     package let macroBuildSupport: MacroBuildSupport
+    /// The names of the functions in the stripped frameworks, for reading crash reports.
+    ///
+    /// Earlier releases omit the record, and their compiler bridge still contains the names.
+    package let librarySymbols: LibrarySymbols?
     /// Each framework remains replaceable behind the consumer's single product.
     package let artifacts: [CompilerArtifact]
 
@@ -242,6 +246,7 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
             try CompilerArtifact.validateChecksum(checksum)
         }
         try macroBuildSupport.validate()
+        try librarySymbols?.validate()
         if let nativeCompiler,
            nativeCompiler.range(
                of: #"^AppleClang [0-9]+(\.[0-9]+)*$"#,
