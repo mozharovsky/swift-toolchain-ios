@@ -1,0 +1,347 @@
+Swift 6.4 reports "failed to produce diagnostic for expression" for some uses of a function in `?:`,
+such as `isActive ? open : nil` where the context expects `(() -> Void)?`. The name of a function is
+`@Sendable` in Swift 6 mode and with the upcoming feature `InferSendableFromCaptures`. The type of
+the expression can then be a `@Sendable` function or the function type of the context, and the type
+checker prefers neither. Two function names have the same problem if the context expects
+`() -> Void`, and so has a closure if the context expects an optional function of the main actor. In
+a result builder, the error is at the outer expression and not at the ternary.
+
+This patch reports an error at the question mark. If the context expects a function type without
+`@Sendable` and without a global actor, the error names a closure that calls the function, such as
+`{ open() }`. It has a fix-it if the closure only calls the function. The error suggests `if` and
+`else` if a closure cannot make the call, for example because the function belongs to the main actor
+and the closure does not. The new code runs only after the type checker has rejected the expression
+and found no other error, so the patch does not change which programs compile.
+
+Origin: written for this repository. Swift's issue 78113 describes the problem. Swift's main branch
+had it on 23 December 2026.
+
+--- a/include/swift/AST/DiagnosticsSema.def
++++ b/include/swift/AST/DiagnosticsSema.def
+@@ -1406,6 +1406,14 @@
+ ERROR(ternary_expr_cases_mismatch,none,
+       "result values in '? :' expression have mismatching types %0 and %1",
+       (Type, Type))
++ERROR(ternary_expr_function_ambiguous,none,
++      "write %select{'%1' instead of '%2'|a closure such as '%1' instead of "
++      "each function name}0 in this '? :' expression; the compiler cannot "
++      "choose a type for the %select{function's name|names}0",
++      (bool, StringRef, StringRef))
++ERROR(ternary_expr_type_ambiguous,none,
++      "use 'if' and 'else' instead of this '? :' expression; the compiler "
++      "cannot choose a type for it", ())
+ 
+ // Statements as expressions
+ ERROR(single_value_stmt_branches_mismatch,none,
+--- a/lib/Sema/ConstraintSystem.cpp
++++ b/lib/Sema/ConstraintSystem.cpp
+@@ -38,6 +38,7 @@
+ #include "swift/Basic/Assertions.h"
+ #include "swift/Basic/Defer.h"
+ #include "swift/Basic/Statistic.h"
++#include "swift/Parse/Lexer.h"
+ #include "swift/Sema/CSDisjunction.h"
+ #include "swift/Sema/CSFix.h"
+ #include "swift/Sema/ConstraintGraph.h"
+@@ -2040,8 +2041,282 @@
+     break;
+   }
+   return IUOReferenceKind::ReturnValue;
++}
++
++/// Writes the closure that calls the function or variable that \p expr names,
++/// such as `{ delete(at: $0) }`.
++///
++/// \param isEquivalent Set to false if the closure evaluates more than the
++/// call, because the expression names a variable or has a base of its own.
++/// \returns The closure, or an empty string if the expression is no such name
++/// or a closure cannot make the call.
++static std::string getClosureCalling(const Solution &solution, Expr *expr,
++                                     bool &isEquivalent) {
++  auto &SM = solution.getConstraintSystem().getASTContext().SourceMgr;
++
++  ValueDecl *decl = nullptr;
++  auto *locator = solution.getCalleeLocator(solution.getConstraintLocator(expr),
++                                            /*lookThroughApply=*/false);
++  if (auto overload = solution.getOverloadChoiceIfAvailable(locator))
++    decl = overload->choice.getDeclOrNull();
++  else if (auto *ref = dyn_cast<DeclRefExpr>(expr))
++    decl = ref->getDecl();
++
++  auto *fnType =
++      solution.getResolvedType(expr)->getRValueType()->getAs<FunctionType>();
++  if (!decl || !fnType || decl->isOperator() ||
++      !(isa<AbstractFunctionDecl>(decl) || isa<EnumElementDecl>(decl) ||
++        isa<VarDecl>(decl)))
++    return "";
++
++  auto getText = [&](SourceRange range) -> StringRef {
++    auto chars = Lexer::getCharSourceRangeFromSourceRange(SM, range);
++    return chars.isValid() ? SM.extractText(chars) : StringRef();
++  };
++
++  // The base and the name as the source writes them, without argument labels.
++  std::string callee;
++  SourceLoc nameLoc = expr->getLoc();
++  Expr *base = nullptr;
++  if (auto *member = dyn_cast<UnresolvedDotExpr>(expr)) {
++    base = member->getBase();
++    auto *root = base;
++    while (auto *rootMember = dyn_cast<UnresolvedDotExpr>(root))
++      root = rootMember->getBase();
++
++    bool isType = isa<TypeExpr>(base);
++    // `Item.run` takes the instance first if `run` is an instance method.
++    if (isType && decl->isInstanceMember())
++      return "";
++
++    if (auto *ref = dyn_cast<DeclRefExpr>(root)) {
++      auto *param = dyn_cast<ParamDecl>(ref->getDecl());
++      // A closure that can escape cannot capture an `inout` parameter, such as
++      // `self` in a mutating method.
++      if (param && param->isInOut())
++        return "";
++      bool isSelf = param && param->isSelfParameter();
++      if (isSelf && ref->isImplicit() &&
++          solution.getResolvedType(ref)->hasReferenceSemantics())
++        callee += "self.";
++      isEquivalent &= isSelf && base == root;
++    } else if (isa<TypeExpr>(root)) {
++      isEquivalent &= isType;
++    } else {
++      return "";
++    }
++
++    if (!base->isImplicit()) {
++      callee += getText(base->getSourceRange());
++      if (!isType || !isa<ConstructorDecl>(decl))
++        callee += ".";
++    }
++    nameLoc = member->getNameLoc().getBaseNameLoc();
++  } else if (!isa<DeclRefExpr>(expr) && !isa<OverloadedDeclRefExpr>(expr)) {
++    return "";
++  }
++  if (isa<VarDecl>(decl))
++    isEquivalent = false;
++  if (!isa<ConstructorDecl>(decl) || !isa_and_nonnull<TypeExpr>(base))
++    callee += getText(nameLoc);
++  if (callee.empty() || StringRef(callee).contains('\n'))
++    return "";
++
++  ArrayRef<Identifier> labels;
++  if (!isa<VarDecl>(decl)) {
++    labels = decl->getName().getArgumentNames();
++    if (labels.size() != fnType->getNumParams())
++      return "";
++  }
++
++  std::string closure;
++  llvm::raw_string_ostream out(closure);
++  out << "{ " << (fnType->isThrowing() ? "try " : "")
++      << (fnType->isAsync() ? "await " : "") << callee << "(";
++  for (auto param : llvm::enumerate(fnType->getParams())) {
++    if (param.value().isVariadic() || param.value().isAutoClosure() ||
++        param.value().getPlainType()->is<PackExpansionType>())
++      return "";
++    out << (param.index() ? ", " : "");
++    if (!labels.empty() && !labels[param.index()].empty())
++      out << labels[param.index()] << ": ";
++    out << (param.value().isInOut() ? "&" : "") << "$" << param.index();
++  }
++  out << ") }";
++  return closure;
++}
++
++/// Checks the actor of a closure that calls a function in place of \p expr.
++///
++/// \returns False if \p fnType belongs to a global actor and the closure may
++/// run somewhere else, so that the call would need `await`.
++static bool canCallFromClosure(const Solution &solution, Expr *expr,
++                               FunctionType *fnType) {
++  auto actor = fnType->getGlobalActor();
++  if (!actor || fnType->isAsync())
++    return true;
++
++  auto &cs = solution.getConstraintSystem();
++  auto &SM = cs.getASTContext().SourceMgr;
++
++  // A closure around the expression can have another actor than `cs.DC`.
++  ClosureExpr *innermost = nullptr;
++  for (auto &entry : solution.nodeTypes) {
++    auto *closure = getAsExpr<ClosureExpr>(entry.first);
++    if (closure &&
++        SM.rangeContainsTokenLoc(closure->getSourceRange(), expr->getLoc()) &&
++        (!innermost || SM.isBeforeInBuffer(innermost->getStartLoc(),
++                                           closure->getStartLoc())))
++      innermost = closure;
++  }
++
++  // The actor of a closure is only known after type checking, so this reads it
++  // from the type. A `@Sendable` closure does not take the actor of its parent.
++  std::function<ActorIsolation(AbstractClosureExpr *)> getClosureIsolation =
++      [&](AbstractClosureExpr *closure) {
++        auto found = solution.nodeTypes.find(closure);
++        auto type = found != solution.nodeTypes.end()
++                        ? solution.simplifyType(found->second)
++                        : closure->getType();
++        auto *closureType = type ? type->getAs<FunctionType>() : nullptr;
++        if (!closureType)
++          return ActorIsolation::forUnspecified();
++        if (auto closureActor = closureType->getGlobalActor())
++          return ActorIsolation::forGlobalActor(closureActor);
++        if (closureType->isSendable() ||
++            !closureType->getIsolation().isNonIsolated())
++          return ActorIsolation::forUnspecified();
++        return getActorIsolationOfContext(closure->getParent(),
++                                          getClosureIsolation);
++      };
++
++  auto isolation = innermost
++                       ? getClosureIsolation(innermost)
++                       : getActorIsolationOfContext(cs.DC, getClosureIsolation);
++  return isolation.isGlobalActor() &&
++         isolation.getGlobalActor()->isEqual(actor);
+ }
+ 
++/// Explains why the solver cannot choose the type of `?:`.
++///
++/// The name of a function is `@Sendable` in `isActive ? open : nil`. If the
++/// context expects a function without the attribute, both types fit, and no
++/// solution is better than the other.
++static bool diagnoseAmbiguousTernary(ConstraintSystem &cs,
++                                     ArrayRef<Solution> solutions) {
++  auto stripConcurrency = [](Type type) {
++    return type->stripConcurrency(/*recurse=*/true, /*dropGlobalActor=*/true);
++  };
++  auto getFunctionType = [](Type type) {
++    return type->lookThroughAllOptionalTypes()->getAs<FunctionType>();
++  };
++
++  // Each ternary with the function type that the solutions agree on if the
++  // attributes do not count.
++  llvm::SmallMapVector<TernaryExpr *, Type, 2> ternaries;
++  for (auto &binding : solutions.front().typeBindings) {
++    auto *locator = binding.first->getImpl().getLocator();
++    if (!locator || !locator->getPath().empty())
++      continue;
++    auto *ternary = getAsExpr<TernaryExpr>(locator->getAnchor());
++    if (!ternary)
++      continue;
++
++    SmallVector<Type, 4> types;
++    for (auto &solution : solutions)
++      types.push_back(solution.typeBindings.lookup(binding.first));
++    if (llvm::any_of(types, [](Type type) { return type.isNull(); }))
++      continue;
++
++    auto first = types.front();
++    if (llvm::all_of(types, [&](Type type) { return type->isEqual(first); }) ||
++        !llvm::all_of(types, [&](Type type) {
++          return getFunctionType(type) ||
++                 stripConcurrency(type)->isEqual(stripConcurrency(first));
++        }))
++      continue;
++
++    Type plainType;
++    for (auto type : types) {
++      auto *fnType = getFunctionType(type);
++      if (fnType && stripConcurrency(fnType)->isEqual(fnType))
++        plainType = fnType;
++    }
++    ternaries.insert({ternary, plainType});
++  }
++
++  auto forEachBranch = [](TernaryExpr *ternary,
++                          llvm::function_ref<void(Expr *)> body) {
++    for (auto *branch : {ternary->getThenExpr(), ternary->getElseExpr()}) {
++      while (auto *paren = dyn_cast<ParenExpr>(branch))
++        branch = paren->getSubExpr();
++      body(branch);
++    }
++  };
++  // A chain such as `a ? open : b ? close : nil` gets one error.
++  llvm::SmallPtrSet<TernaryExpr *, 2> nested;
++  for (auto &entry : ternaries)
++    forEachBranch(entry.first, [&](Expr *branch) {
++      if (auto *inner = dyn_cast<TernaryExpr>(branch))
++        nested.insert(inner);
++    });
++
++  auto &DE = cs.getASTContext().Diags;
++  auto &SM = cs.getASTContext().SourceMgr;
++  bool hasFixes = llvm::any_of(solutions, [](const Solution &solution) {
++    return !solution.Fixes.empty();
++  });
++  for (auto &entry : ternaries) {
++    auto *ternary = entry.first;
++    Type plainType = entry.second;
++    if (nested.contains(ternary))
++      continue;
++
++    // A closure in a ternary does not become `@Sendable` and gets no global
++    // actor, so it fits only if the context expects a plain function type.
++    bool canUseClosures = plainType && !hasFixes;
++    bool isEquivalent = true;
++    SmallVector<std::pair<Expr *, std::string>, 2> closures;
++    std::function<void(Expr *)> visit = [&](Expr *branch) {
++      if (auto *inner = dyn_cast<TernaryExpr>(branch))
++        return forEachBranch(inner, visit);
++      if (!canUseClosures || isa<NilLiteralExpr>(branch) ||
++          isa<ClosureExpr>(branch))
++        return;
++      auto closure = getClosureCalling(solutions.front(), branch, isEquivalent);
++      auto *type = solutions.front()
++                       .getResolvedType(branch)
++                       ->getRValueType()
++                       ->getAs<FunctionType>();
++      // If the name has the plain type, the context expects another type.
++      canUseClosures = !closure.empty() && !type->isEqual(plainType) &&
++                       stripConcurrency(type)->isEqual(plainType) &&
++                       canCallFromClosure(solutions.front(), branch, type);
++      closures.push_back({branch, closure});
++    };
++    forEachBranch(ternary, visit);
++
++    if (!canUseClosures || closures.empty()) {
++      DE.diagnose(ternary->getQuestionLoc(), diag::ternary_expr_type_ambiguous)
++          .highlight(ternary->getSourceRange());
++      continue;
++    }
++
++    auto name = SM.extractText(Lexer::getCharSourceRangeFromSourceRange(
++        SM, closures.front().first->getSourceRange()));
++    auto diagnostic = DE.diagnose(
++        ternary->getQuestionLoc(), diag::ternary_expr_function_ambiguous,
++        closures.size() > 1, closures.front().second, name);
++    for (auto &closure : closures) {
++      auto range = closure.first->getSourceRange();
++      diagnostic.highlight(range);
++      if (isEquivalent)
++        diagnostic.fixItReplace(range, closure.second);
++    }
++  }
++  return !ternaries.empty();
++}
++
+ SolutionResult ConstraintSystem::salvage() {
+   if (isDebugMode()) {
+     llvm::errs() << "---Attempting to salvage and emit diagnostics---\n";
+@@ -2111,6 +2386,9 @@
+     // Remove solutions that require fixes; the fixes in those systems should
+     // be diagnosed rather than any ambiguity.
+     auto hasFixes = [](const Solution &sol) { return !sol.Fixes.empty(); };
++    if (viable.size() > 1 && llvm::all_of(viable, hasFixes) &&
++        diagnoseAmbiguousTernary(*this, viable))
++      return SolutionResult::forAmbiguous(viable);
+     auto newEnd = std::remove_if(viable.begin(), viable.end(), hasFixes);
+     viable.erase(newEnd, viable.end());
+ 
+@@ -3425,7 +3703,7 @@
+   // FIXME: If we inferred different types for literals (for example),
+   // could diagnose ambiguity that way as well.
+ 
+-  return false;
++  return diagnoseAmbiguousTernary(*this, solutions);
+ }
+ 
+ void OpenGenericTypeRequirements::operator()(GenericTypeDecl *decl,

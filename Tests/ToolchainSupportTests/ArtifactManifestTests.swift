@@ -460,6 +460,29 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Lets `verify-artifact-manifest` read releases that predate the errors for a function in
+    /// `?:`, without claiming them.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyTernaryFunctionErrorsPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "ternaryFunctionErrorsPatchSHA256")
+        }
+        #expect(manifest.ternaryFunctionErrorsPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Makes `verify-artifact-manifest` reject an identity of this patch that is not a complete
+    /// SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidTernaryFunctionErrorsPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["ternaryFunctionErrorsPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// Rejects a stackification patch identity that is not a complete SHA-256 digest.
     ///
     /// - Throws: Fixture loading or JSON conversion fails.
@@ -684,6 +707,8 @@ struct ArtifactManifestTests {
             restored.alwaysWarnDeprecatedPatchSHA256 == original.alwaysWarnDeprecatedPatchSHA256)
         #expect(
             restored.constantRangeWarningsPatchSHA256 == original.constantRangeWarningsPatchSHA256)
+        #expect(
+            restored.ternaryFunctionErrorsPatchSHA256 == original.ternaryFunctionErrorsPatchSHA256)
     }
 
     /// Development inputs must not select another archive or omit its transfer and integrity
@@ -1006,6 +1031,7 @@ struct ArtifactManifestTests {
             typeSizeLimitOptionPatchSHA256: String(repeating: "d", count: 64),
             alwaysWarnDeprecatedPatchSHA256: String(repeating: "b", count: 64),
             constantRangeWarningsPatchSHA256: String(repeating: "e", count: 64),
+            ternaryFunctionErrorsPatchSHA256: String(repeating: "f", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),
