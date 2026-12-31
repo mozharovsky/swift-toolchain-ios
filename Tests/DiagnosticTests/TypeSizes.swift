@@ -46,7 +46,7 @@
     // error: type 'Book' needs less than 512 MiB
 
 #elseif TUPLE
-    /// A field that has 1 byte less than 512 MiB.
+    /// The type of the first element in the tuple of `size()`. It has 1 byte less than 512 MiB.
     typealias Page = [536_870_911 of UInt8]
 
     /// Reads the size of a tuple whose elements fit and whose size does not.
@@ -203,7 +203,7 @@
     // line: public func size() -> Int { MemoryLayout<[1000 of UInt8]>.size }
 
 #elseif LIMITTUPLE
-    /// A field that has 1 byte less than 64 MiB.
+    /// The type of the first element in the tuple of `size()`. It has 1 byte less than 64 MiB.
     typealias Page = [67_108_863 of UInt8]
 
     /// Reads the size of a local variable whose elements fit and whose size does not.
@@ -217,9 +217,10 @@
     // line: let pages: (Page, Int)? = nil
 
 #elseif LIMITLIBRARY
-    /// A value whose optional field needs one more byte than the array in it.
+    /// The type that `size()` reads. The error is about `Optional`, which the source does not
+    /// declare, so it has to quote the field.
     struct Page {
-        /// The array has 1 byte less than 64 MiB.
+        /// An array with 1 byte less than 64 MiB. The optional needs one more byte.
         var bytes: [67_108_863 of UInt8]?
     }
 
