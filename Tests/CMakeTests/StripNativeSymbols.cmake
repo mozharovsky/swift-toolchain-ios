@@ -20,13 +20,11 @@ toolchain_library_uuid(symbols_uuid "${symbols}")
 if(NOT library_uuid STREQUAL symbols_uuid)
   message(FATAL_ERROR "The symbols must have the UUID of the stripped library.")
 endif()
-file(GLOB_RECURSE symbols_files "${symbols}/*")
-foreach(file IN LISTS symbols_files)
-  file(STRINGS "${file}" machine_path REGEX "${TOOLCHAIN_TEST_ROOT}" LIMIT_COUNT 1)
-  if(machine_path)
-    message(FATAL_ERROR "The dSYM names a path of the build machine. ${machine_path}")
-  endif()
-endforeach()
+execute_process(COMMAND grep -rlaF "${TOOLCHAIN_TEST_ROOT}" "${symbols}"
+  RESULT_VARIABLE status OUTPUT_VARIABLE machine_paths)
+if(NOT status EQUAL 1)
+  message(FATAL_ERROR "The dSYM names a path of the build machine. ${machine_paths}")
+endif()
 # A crash report has only addresses. The dSYM must give the name of a function that the library lost.
 file(GLOB symbols_file "${symbols}/Contents/Resources/DWARF/*")
 execute_process(COMMAND xcrun nm -a "${symbols_file}" OUTPUT_VARIABLE saved_symbols
