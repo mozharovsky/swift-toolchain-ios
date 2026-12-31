@@ -12,7 +12,8 @@ package struct ToolchainConfiguration: Codable, Equatable, Sendable {
     package let programTarget: String
     /// Each source checkout is identified independently of its mutable release tag.
     package let sources: [UpstreamSource]
-    /// The guest SDK supplies compiler input data rather than native host frameworks.
+    /// The identity of the WASM SDK of the same Swift release. No recipe downloads it, but
+    /// consumers read it in the manifest.
     package let sdk: SDKArchive
 
     /// The verify command reads this file without downloading or compiling an upstream project.
