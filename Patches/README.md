@@ -193,7 +193,8 @@ commits. The branch `release/6.5.x` contains them.
 option `-type-size-limit`. The compiler then reports an error for each type with this number of bytes
 or more. The compiler keeps one bit for each bit of a type and copies these bits up to four times. For
 a structure of 511 MiB, it needs 2.7 GB of memory. An application that embeds the compiler can set a
-limit that fits its memory. Without the option, nothing changes.
+limit that fits its memory. The patch also searches the source for the place of the error. Without the
+option, the patch changes only the message for a tuple, which now has the type.
 
 Swift has no such option. Keep the patch as long as an application passes it.
 

@@ -1,7 +1,7 @@
 # The check runs the packaged simulator compiler in a booted iOS Simulator. The compiler builds
 # Tests/DiagnosticTests/TypeSizes.swift once for each condition in the file. It must report the error
 # that the comment of the branch names, and no other error. A branch without an error must compile.
-# A comment can also name options for the branch.
+# Other comments can name options for the branch and the source line that the error must quote.
 foreach(input TOOLCHAIN_TEST_FRAMEWORKS TOOLCHAIN_TEST_SIMULATOR TOOLCHAIN_BOOTSTRAP_ROOT)
   if(NOT DEFINED ${input} OR "${${input}}" STREQUAL "")
     message(FATAL_ERROR "Set ${input} to run the type size check.")
@@ -26,7 +26,7 @@ execute_process(COMMAND xcrun --sdk "${TOOLCHAIN_APPLE_SDK}" clang -target "${TO
   "-Wl,-rpath,${TOOLCHAIN_TEST_FRAMEWORKS}" -o "${tool}" COMMAND_ERROR_IS_FATAL ANY)
 
 set(fixture "${TOOLCHAIN_SOURCE_DIR}/Tests/DiagnosticTests/TypeSizes.swift")
-file(STRINGS "${fixture}" lines REGEX "^ *(#if|#elseif|// error:|// options:) ")
+file(STRINGS "${fixture}" lines REGEX "^ *(#if|#elseif|// error:|// options:|// line:) ")
 set(conditions "")
 foreach(line IN LISTS lines)
   if(line MATCHES "^#[a-z]+ ([A-Z]+)$")
@@ -34,8 +34,11 @@ foreach(line IN LISTS lines)
     list(APPEND conditions "${condition}")
     set(expected_${condition} "")
     set(options_${condition} "")
+    set(line_${condition} "")
   elseif(line MATCHES "^ *// options: (.*)$")
     separate_arguments(options_${condition} UNIX_COMMAND "${CMAKE_MATCH_1}")
+  elseif(line MATCHES "^ *// line: (.*)$")
+    set(line_${condition} "${CMAKE_MATCH_1}")
   elseif(line MATCHES "^ *// (error: .*)$")
     set(expected_${condition} "${CMAKE_MATCH_1}")
   else()
@@ -66,6 +69,14 @@ foreach(condition IN LISTS conditions)
   if(NOT status STREQUAL expected_status OR NOT errors STREQUAL expected)
     message(FATAL_ERROR "With ${condition}, the compiler ended with ${status} and reported \
 \"${errors}\" instead of \"${expected}\". ${diagnostics}")
+  endif()
+  # The compiler quotes the source line below the error.
+  string(REGEX REPLACE "\n +" "\n" quoted "${diagnostics}")
+  string(REGEX MATCH "less than .*$" size "${expected}")
+  string(FIND "${quoted}" "${size}\n${line_${condition}}" place)
+  if(NOT line_${condition} STREQUAL "" AND place EQUAL -1)
+    message(FATAL_ERROR "With ${condition}, the error does not quote \"${line_${condition}}\". \
+${diagnostics}")
   endif()
 endforeach()
 list(LENGTH conditions count)

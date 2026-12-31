@@ -166,6 +166,11 @@ reports an error for each type that has this size or more, also for a class. Wit
 `-type-size-limit 67108864`, each type needs less than 64 MiB. The option does not limit all types
 together.
 
+An error of the option has the place of the type's declaration. An array, a tuple, and a type of a
+library such as `Optional` have no declaration in the source. For them, the error has the place of a
+variable with this type, or of the code that uses it. If the source has no such place, the error has
+no line.
+
 ## Deprecation warnings
 
 A library can give an explanation in the message of a deprecation, and your application can show the
