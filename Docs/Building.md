@@ -402,6 +402,24 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/InlinedCallFiles.cmake
 ```
 
+## Stack argument check
+
+This check compiles `Tests/CodegenTests/StackArguments.swift` for arm64 iOS with the packaged simulator
+compiler, `-O`, and `-aarch64-emit-stack-argument-sizes`. It reads the section `__LLVM,__stack_args` of
+the object file. Each entry must name a call, and the sizes must be those in the comments of the
+source. Each function must have a record, except for one with inline assembly that the compiler does not know. A compiler without `StackArgumentSizes.patch` rejects the option.
+The check uses the inputs of the arm64 object check, and the same configuration registers it with
+CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/stack-argument-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/StackArguments.cmake
+```
+
 ## Existential metatype check
 
 This check compiles `Tests/CodegenTests/ExistentialMetatypeCasts.swift` with the packaged simulator

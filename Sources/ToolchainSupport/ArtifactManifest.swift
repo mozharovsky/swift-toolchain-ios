@@ -142,6 +142,12 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// suggest `Int(width)`, which drops the fraction. Consumers that show the compiler's errors to
     /// a user can require it.
     package let numberConversionErrorsPatchSHA256: String?
+    /// The identity of the option that writes the sizes of stack arguments, absent from releases
+    /// before the patch.
+    ///
+    /// Without this patch, the compiler rejects `-aarch64-emit-stack-argument-sizes`. Consumers
+    /// that pass the option can require it.
+    package let stackArgumentSizesPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -307,6 +313,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let numberConversionErrorsPatchSHA256 {
             try CompilerArtifact.validateChecksum(numberConversionErrorsPatchSHA256)
+        }
+        if let stackArgumentSizesPatchSHA256 {
+            try CompilerArtifact.validateChecksum(stackArgumentSizesPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)
