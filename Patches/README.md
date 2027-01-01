@@ -269,7 +269,8 @@ several overloads qualify, the patch takes the one with the most arguments of th
   types, as in `width + count`, the error stays as it was.
 - `Float` does not convert to `CGFloat` without an expression, so a call with a `Float` argument
   keeps its error.
-- A generic or unavailable overload does not count.
+- A generic or unavailable overload does not count. If the rest of the expression uses the result, an
+  overload with another result type counts only if the context expects that type.
 - If an argument calls a generic function, as in `max(width, 10)`, the error can still ask for
   `Int(width)`.
 

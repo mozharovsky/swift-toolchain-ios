@@ -6,7 +6,8 @@ asks for `Int(width)`, which drops the fraction.
 This patch reports the integers in such a call and suggests `CGFloat(i)`. It looks for another
 overload with the same name that accepts every argument after conversions from integers. Number
 literals fit every number type, and `Double` and `CGFloat` convert to each other. The numbers can be
-part of a calculation such as `width / 2`. If there is no such overload, the error stays as it was.
+part of a calculation such as `width / 2`. If the rest of the expression uses the result, an overload
+with another result type has to fit there. If there is no such overload, the error stays as it was.
 The new code runs only after the type checker has rejected the call, so the patch does not change
 which programs compile.
 
@@ -55,7 +56,7 @@ Origin: written for this repository. Swift's main branch had the problem on 31 D
    auto argType = getFromType();
  
    // Unresolved key path argument requires a tailored diagnostic
-@@ -7672,6 +7689,139 @@
+@@ -7672,6 +7689,156 @@
  
    tryFixIts(diag);
    return true;
@@ -137,14 +138,31 @@ Origin: written for this repository. Swift's main branch had the problem on 31 D
 +                    getDC(), nominal->getDeclaredInterfaceType(), name)
 +              : TypeChecker::lookupUnqualified(getDC(), name, getLoc());
 +
++  // If the rest of the expression uses the result, an overload with another
++  // result type could be wrong there.
++  auto getResultType = [](AbstractFunctionDecl *decl) {
++    auto type = decl->hasImplicitSelfDecl() ? decl->getMethodInterfaceType()
++                                            : decl->getInterfaceType();
++    return type->castTo<AnyFunctionType>()->getResult();
++  };
++  auto resultType = getResultType(callee);
++  auto expectedType = getContextualType(call);
++  bool usesResult = expectedType || findParentExpr(call);
++
 +  SmallVector<std::pair<Expr *, Type>, 4> best;
 +  unsigned bestNumExact = 0;
 +
 +  for (const auto &entry : overloads) {
 +    auto *overload = dyn_cast<AbstractFunctionDecl>(entry.getValueDecl());
 +    if (!overload || overload == callee || overload->isUnavailable() ||
++        overload->getGenericParams() ||
 +        overload->isInstanceMember() != callee->isInstanceMember() ||
 +        overload->getParameters()->size() != args->size())
++      continue;
++
++    auto newResultType = getResultType(overload);
++    if (usesResult && !newResultType->isEqual(resultType) &&
++        !(expectedType && newResultType->isEqual(expectedType)))
 +      continue;
 +
 +    SmallVector<std::pair<Expr *, Type>, 4> conversions;

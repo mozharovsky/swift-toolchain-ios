@@ -139,7 +139,8 @@ struct Places: View {
     }
 }
 
-/// Uses the action where an app begins.
+/// The app that has the action directly in its window. `WindowGroup` has several initializers, and
+/// the error must still be at the action.
 @main
 struct Door: App {
     /// The state that the condition reads.

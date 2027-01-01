@@ -9,10 +9,10 @@ struct Point {
     /// Makes a point from floating-point numbers.
     init(x: Double, y: Double) {}
 
-    /// Moves by integers.
+    /// The form of `move` for integers. A call with both number types fits neither form.
     func move(_ x: Int, _ y: Int) {}
 
-    /// Moves by floating-point numbers.
+    /// The form of `move` that the error must suggest.
     func move(_ x: Double, _ y: Double) {}
 }
 
@@ -25,10 +25,10 @@ struct Area {
     init(x: Double, y: Double, width: Double, height: Double) {}
 }
 
-/// Draws at integers.
+/// The form of `draw` for integers. A call with both number types fits neither form.
 func draw(x: Int, y: Int) {}
 
-/// Draws at floating-point numbers.
+/// The form of `draw` that the error must suggest.
 func draw(x: Double, y: Double) {}
 
 /// The only form takes an integer first.
@@ -39,6 +39,26 @@ func label(_ count: Int, _ other: Int) {}
 
 /// The second form of `label`.
 func label(_ text: String, _ other: Int) {}
+
+/// The form of `count` that fits where the result is used.
+func count(_ first: Int, _ second: Int) -> Int {
+    first
+}
+
+/// The form of `count` whose result has another type.
+func count(_ first: Double, _ second: Double) -> String {
+    ""
+}
+
+/// The form of `make` that fits where the result is used.
+func make(_ first: Int, _ second: Int) -> Int {
+    first
+}
+
+/// The generic form of `make`, which the error must not suggest.
+func make<Item: AnyObject>(_ first: Double, _ second: Double) -> Item? {
+    nil
+}
 
 // The marks have to stand on the lines of their expressions.
 // swiftformat:disable wrap
@@ -60,6 +80,8 @@ func mix(i: Int, j: Int, width: Double, height: Double, point: Point) {
 func keep(i: Int, width: Double) {
     resize(width, width) // error: cannot convert value of type 'Double' to expected argument type 'Int'
     label(width, i) // error: no exact matches in call to global function 'label'
+    let _: Int = count(i, width) // error: cannot convert value of type 'Double' to expected argument type 'Int'
+    let _: Int? = make(i, width) // error: cannot convert value of type 'Double' to expected argument type 'Int'
 }
 
 // swiftlint:enable line_length

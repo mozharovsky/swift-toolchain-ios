@@ -34,7 +34,7 @@ if(EXISTS "${fixture}.h")
   set(header -import-objc-header "${fixture}.h")
 endif()
 file(READ "${fixture}.swift" source)
-if(source MATCHES "\nimport SwiftUI\n")
+if(source MATCHES "(^|\n)import SwiftUI\n")
   set(target "${target}-simulator")
   execute_process(COMMAND xcrun --sdk "${TOOLCHAIN_APPLE_SDK}" --show-sdk-path
     OUTPUT_VARIABLE sdk OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
