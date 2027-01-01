@@ -1,0 +1,90 @@
+Keep objects with a written deinit off the stack.
+
+The optimizer puts an object on the stack if it finds no reference that outlives the function. A
+program cannot keep an object without a reference to it. An object can be on the stack only if no class
+in its chain has a written deinit. The classes of the standard library are an exception, because
+arrays need their storage on the stack.
+
+--- a/SwiftCompilerSources/Sources/AST/Declarations.swift
++++ b/SwiftCompilerSources/Sources/AST/Declarations.swift
+@@ -230,6 +230,9 @@
+ 
+ final public class ModuleDecl: TypeDecl, DeclContext {
+   public var bridgedDeclContext: BridgedDeclContext { bridged.asModuleDecl() }
++
++  /// True if this is the module of the standard library.
++  final public var isStdlib: Bool { bridged.Module_isStdlib() }
+ }
+ 
+ public class AbstractStorageDecl: ValueDecl {
+@@ -260,6 +263,9 @@
+ 
+ final public class DestructorDecl: AbstractFunctionDecl {
+   final public var isIsolated: Bool { bridged.Destructor_isIsolated() }
++
++  /// True if the source of the class has no deinit.
++  final public var isImplicit: Bool { bridged.Destructor_isImplicit() }
+ }
+ 
+ public class FuncDecl: AbstractFunctionDecl {}
+--- a/SwiftCompilerSources/Sources/Optimizer/FunctionPasses/StackPromotion.swift
++++ b/SwiftCompilerSources/Sources/Optimizer/FunctionPasses/StackPromotion.swift
+@@ -61,6 +61,19 @@
+   }
+ }
+ 
++private extension ClassDecl {
++  /// True if an object of this class can be on the stack.
++  ///
++  /// A program cannot keep an object without a reference to it. An object can be on the stack if no
++  /// class in its chain has a written deinit. The classes of the standard library are an exception.
++  /// Arrays need it, because the class of their storage has a written deinit.
++  var allowsStackPromotion: Bool {
++    selfAndSuperClasses.allSatisfy { classDecl in
++      classDecl.destructor.isImplicit || classDecl.parentModule.isStdlib
++    }
++  }
++}
++
+ // Returns true if the allocation is promoted.
+ private func tryPromoteAlloc(_ allocRef: AllocRefInstBase,
+                              _ deadEndBlocks: DeadEndBlocksAnalysis,
+@@ -84,6 +97,10 @@
+       // But for now, let's keep things simple and disable promotion conservatively.
+       return false
+     }
++  }
++
++  if let classDecl = allocRef.type.nominal as? ClassDecl, !classDecl.allowsStackPromotion {
++    return false
+   }
+ 
+   // The most important check: does the object escape the current function?
+--- a/include/swift/AST/ASTBridging.h
++++ b/include/swift/AST/ASTBridging.h
+@@ -377,6 +377,8 @@
+   BRIDGED_INLINE bool AbstractFunction_isOverridden() const;
+   BRIDGED_INLINE bool Constructor_isInheritable() const;
+   BRIDGED_INLINE bool Destructor_isIsolated() const;
++  BRIDGED_INLINE bool Destructor_isImplicit() const;
++  BRIDGED_INLINE bool Module_isStdlib() const;
+   BRIDGED_INLINE bool EnumElementDecl_hasAssociatedValues() const;
+   SWIFT_IMPORT_UNSAFE BRIDGED_INLINE BridgedParameterList
+   EnumElementDecl_getParameterList() const;
+--- a/include/swift/AST/ASTBridgingImpl.h
++++ b/include/swift/AST/ASTBridgingImpl.h
+@@ -307,6 +307,14 @@
+   return ai.isActorIsolated();
+ }
+ 
++bool BridgedDeclObj::Destructor_isImplicit() const {
++  return getAs<swift::DestructorDecl>()->isImplicit();
++}
++
++bool BridgedDeclObj::Module_isStdlib() const {
++  return getAs<swift::ModuleDecl>()->isStdlibModule();
++}
++
+ bool BridgedDeclObj::EnumElementDecl_hasAssociatedValues() const {
+   return getAs<swift::EnumElementDecl>()->hasAssociatedValues();
+ }

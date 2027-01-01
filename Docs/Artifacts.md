@@ -242,6 +242,10 @@ Manifests from earlier releases omit it. Their compilers reject
 `-aarch64-emit-stack-argument-sizes`. [Sizes of stack arguments](CompilerBridge.md#sizes-of-stack-arguments)
 describes what the option writes.
 
+The manifest records `stackObjectsPatchSHA256` for the rule of `StackObjects.patch`. Manifests from
+earlier releases omit it. Their compilers can put an object on the stack although its class has a
+written `deinit`.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts
