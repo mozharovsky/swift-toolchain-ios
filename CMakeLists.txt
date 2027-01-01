@@ -289,11 +289,18 @@ if(BUILD_TESTING)
         "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
         "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
         -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/StackArguments.cmake")
+    add_test(NAME StackObjects
+      COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+        "-DTOOLCHAIN_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/stack-object-tests"
+        "-DTOOLCHAIN_TEST_FRAMEWORKS=${TOOLCHAIN_TEST_FRAMEWORKS}"
+        "-DTOOLCHAIN_TEST_SIMULATOR=${TOOLCHAIN_TEST_SIMULATOR}"
+        "-DTOOLCHAIN_BOOTSTRAP_ROOT=${TOOLCHAIN_BOOTSTRAP_ROOT}"
+        -P "${CMAKE_SOURCE_DIR}/Tests/CMakeTests/StackObjects.cmake")
     set_tests_properties(Arm64Objects AnnotationLocations ObjectiveCMethods
       ObjectiveCAsyncMethods ObjectiveCGenericCasts ResultBuilderClosures IndirectArguments
       InlinedCallFiles WeakMembers MissingMembers TypeSizes DeprecatedUses ConstantRanges
       TernaryFunctions TernaryPlaces NumberConversions CompletionRows BuildReferences
-      StackArguments
+      StackArguments StackObjects
       PROPERTIES TIMEOUT 300)
     add_test(NAME ExistentialMetatypeCasts
       COMMAND "${CMAKE_COMMAND}" "-DTOOLCHAIN_SOURCE_DIR=${CMAKE_SOURCE_DIR}"

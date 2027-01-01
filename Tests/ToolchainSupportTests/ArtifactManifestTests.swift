@@ -535,6 +535,29 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Lets `verify-artifact-manifest` read releases without the rule for objects with a written
+    /// deinit.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyStackObjectsPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "stackObjectsPatchSHA256")
+        }
+        #expect(manifest.stackObjectsPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Makes `verify-artifact-manifest` reject an identity of this patch that is not a complete
+    /// SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidStackObjectsPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["stackObjectsPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// The manifest keys of the patches of the Foundation macros.
     private static let foundationMacroPatches = [
         "predicateStringComparisonsPatchSHA256", "foundationMacroTargetPatchSHA256",
@@ -748,6 +771,7 @@ struct ArtifactManifestTests {
             restored.numberConversionErrorsPatchSHA256
                 == original.numberConversionErrorsPatchSHA256)
         #expect(restored.stackArgumentSizesPatchSHA256 == original.stackArgumentSizesPatchSHA256)
+        #expect(restored.stackObjectsPatchSHA256 == original.stackObjectsPatchSHA256)
     }
 
     /// Development inputs must not select another archive or omit its transfer and integrity
@@ -906,6 +930,7 @@ struct ArtifactManifestTests {
             ternaryFunctionErrorsPatchSHA256: String(repeating: "f", count: 64),
             numberConversionErrorsPatchSHA256: String(repeating: "8", count: 64),
             stackArgumentSizesPatchSHA256: String(repeating: "9", count: 64),
+            stackObjectsPatchSHA256: String(repeating: "70", count: 32),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),

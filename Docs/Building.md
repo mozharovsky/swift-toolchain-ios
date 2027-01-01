@@ -420,6 +420,27 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
   -P Tests/CMakeTests/StackArguments.cmake
 ```
 
+## Stack object check
+
+This check compiles `Tests/CodegenTests/StackObjects.swift` with the packaged simulator compiler and
+`-O`. It reads the optimized code of each function and finds the object that the function creates. The
+object must be on the stack or on the heap, as the comment of the function says. A compiler without
+`StackObjects.patch` puts six of the eight objects with a written `deinit` on the stack. The actor and
+the object below `NSObject` are on the heap with every compiler.
+
+The file `StackObjectsModule.swift` in the same directory has the superclasses from another module. The
+check reads the iOS Simulator SDK of the selected Xcode. Its other inputs are those of the arm64 object
+check, and the same configuration registers it with CTest.
+
+```sh
+mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
+  -DTOOLCHAIN_TEST_ROOT="$PWD/.cache/stack-object-check" \
+  -DTOOLCHAIN_TEST_FRAMEWORKS="$TOOLCHAIN_ARTIFACT_OUTPUT/Frameworks/ios-arm64-simulator" \
+  -DTOOLCHAIN_TEST_SIMULATOR="$TOOLCHAIN_TEST_SIMULATOR" \
+  -DTOOLCHAIN_BOOTSTRAP_ROOT="$TOOLCHAIN_BOOTSTRAP_ROOT" \
+  -P Tests/CMakeTests/StackObjects.cmake
+```
+
 ## Existential metatype check
 
 This check compiles `Tests/CodegenTests/ExistentialMetatypeCasts.swift` with the packaged simulator

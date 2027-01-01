@@ -300,6 +300,22 @@ call with pointer authentication.
 The option is off by default, and the patch then changes no code. Remove the patch when LLVM can write
 these sizes.
 
+`StackObjects.patch` applies to the same Swift revision as `NumberConversionErrors.patch` and changes
+the pass in `StackPromotion.swift`. The pass puts an object on the stack only if it finds no reference
+that outlives the function.
+
+A program cannot keep an object without a reference to it. With the patch, an object can be on the stack
+only if no class in its chain has a written `deinit`. The chain is the class of the object with all its
+superclasses, also those from other modules. An empty `deinit {}` counts as written.
+
+- The classes of the standard library are an exception. The storage of an array has a written `deinit`
+  there. If no reference to it outlives the function, it can be on the stack.
+- An object in a property of another object counts by its own class.
+- If a loop creates objects that the pass now keeps on the heap, it can take more time.
+
+The patch has no counterpart in Swift. Remove it when the pinned revision keeps these objects off the
+stack.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

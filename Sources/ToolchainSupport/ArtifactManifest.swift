@@ -148,6 +148,13 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// Without this patch, the compiler rejects `-aarch64-emit-stack-argument-sizes`. Consumers
     /// that pass the option can require it.
     package let stackArgumentSizesPatchSHA256: String?
+    /// The identity of the rule for objects with a written deinit, absent from releases before the
+    /// patch.
+    ///
+    /// Without this patch, the compiler can put an object on the stack although its class has a
+    /// written deinit. Consumers that need such objects on the heap can require it. The patch makes
+    /// an exception for classes of the standard library.
+    package let stackObjectsPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String
     /// The predicate string comparison patch identity, absent from releases without it.
@@ -316,6 +323,9 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
         }
         if let stackArgumentSizesPatchSHA256 {
             try CompilerArtifact.validateChecksum(stackArgumentSizesPatchSHA256)
+        }
+        if let stackObjectsPatchSHA256 {
+            try CompilerArtifact.validateChecksum(stackObjectsPatchSHA256)
         }
         if let predicateStringComparisonsPatchSHA256 {
             try CompilerArtifact.validateChecksum(predicateStringComparisonsPatchSHA256)
