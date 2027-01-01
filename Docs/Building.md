@@ -425,7 +425,8 @@ mise exec -- cmake -DTOOLCHAIN_SOURCE_DIR="$PWD" \
 This check compiles `Tests/CodegenTests/StackObjects.swift` with the packaged simulator compiler and
 `-O`. It reads the optimized code of each function and finds the object that the function creates. The
 object must be on the stack or on the heap, as the comment of the function says. A compiler without
-`StackObjects.patch` puts the objects with a written `deinit` on the stack.
+`StackObjects.patch` puts six of the eight objects with a written `deinit` on the stack. The actor and
+the object below `NSObject` are on the heap with every compiler.
 
 The file `StackObjectsModule.swift` in the same directory has the superclasses from another module. The
 check reads the iOS Simulator SDK of the selected Xcode. Its other inputs are those of the arm64 object

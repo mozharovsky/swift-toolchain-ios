@@ -152,7 +152,8 @@ package struct ArtifactManifest: Codable, Equatable, Sendable {
     /// patch.
     ///
     /// Without this patch, the compiler can put an object on the stack although its class has a
-    /// written deinit. Consumers that need such objects on the heap can require it.
+    /// written deinit. Consumers that need such objects on the heap can require it. The patch makes
+    /// an exception for classes of the standard library.
     package let stackObjectsPatchSHA256: String?
     /// The macro adapter preserves the upstream main-actor callback requirement.
     package let macroPatchSHA256: String

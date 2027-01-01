@@ -32,6 +32,7 @@ final class Counted: Numbered {
     /// The value of the object.
     var number = 1
 
+    /// Changes a global variable, so the optimizer cannot remove the object.
     deinit {
         ended += number
     }
@@ -42,6 +43,7 @@ final class Empty: Numbered {
     /// The value of the object.
     var number = 1
 
+    /// Counts as written, although it does nothing.
     deinit {}
 }
 
@@ -50,6 +52,7 @@ class Base: Numbered {
     /// The value of the object.
     final var number = 1
 
+    /// Keeps the objects of ``Derived`` on the heap.
     deinit {
         ended += 1
     }
@@ -75,6 +78,7 @@ final class CountedBox<Value>: Numbered {
     /// A value of the generic type.
     var value: Value?
 
+    /// Counts the end of an object of a generic class.
     deinit {
         ended += 1
     }
@@ -100,6 +104,7 @@ actor Account: Numbered {
     /// The value of the object.
     nonisolated let number = 1
 
+    /// Counts the end of an actor.
     deinit {
         ended += 1
     }
@@ -110,6 +115,7 @@ final class Below: NSObject, Numbered {
     /// The value of the object.
     var number = 1
 
+    /// Counts the end of an object whose memory Objective-C allocates.
     deinit {
         ended += 1
     }

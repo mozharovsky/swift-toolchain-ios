@@ -21,6 +21,7 @@ open class CountedBase {
     @inlinable
     public init() {}
 
+    /// Keeps the objects of a subclass in another module on the heap.
     deinit {
         CountedBase.ended += 1
     }
