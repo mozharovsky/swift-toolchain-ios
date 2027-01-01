@@ -178,6 +178,10 @@ that reads the object file can get this number from the compiler. If you pass
 `-Xllvm -aarch64-emit-stack-argument-sizes` to the frontend, the object file has the section
 `__LLVM,__stack_args`. The linker drops the section.
 
+LLVM keeps its options until the process ends. After one compilation with this option, every later
+compilation in the process writes the section, even if you do not pass the option again. For an
+object file without the section, use a new process.
+
 The section starts with its version. All numbers use little-endian byte order.
 
 | Bytes | Contents |
