@@ -28,3 +28,8 @@ static inline void readBuffer(long count) {
   readTen(1, 2, 3, 4, 5, 6, 7, 8, count, 10);
   readPointer(buffer);
 }
+
+/// Calls a function from inline assembly, where the compiler does not see the call.
+static inline void readFromAssembly(void) {
+  __asm__ volatile("bl _readPointer" ::: "x0", "x30", "memory");
+}

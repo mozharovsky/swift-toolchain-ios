@@ -58,3 +58,11 @@ public func registers() {
     readPointer(nil)
     readPointer(nil)
 }
+
+// sizes of assembly: no record
+/// Has a call that the compiler does not see, so the sizes of all its calls are unknown.
+@_silgen_name("assembly")
+public func assembly() {
+    readFromAssembly()
+    readTen(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+}

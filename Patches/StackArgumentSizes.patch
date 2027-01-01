@@ -5,7 +5,8 @@ complete.
 This patch adds the option `-aarch64-emit-stack-argument-sizes`. With it, a Mach-O file for arm64 has
 the section `__LLVM,__stack_args` with the size of the stack arguments of each call. The number stays
 on the instruction of the call until the assembly printer writes it, so moved or merged stores cannot
-change it. If a later pass adds a call, the section says that its size is unknown.
+change it. If a later pass adds a call, the section says that its size is unknown. LLVM does not see
+a call in inline assembly, so a function with such a call is missing from the section.
 
 LLVM can merge two calls that differ only in their stack arguments, such as two calls of `printf`. A
 merged call would have the size of one of them. With the option, LLVM keeps calls with different sizes
@@ -92,7 +93,7 @@ Origin: written for this repository. LLVM's main branch had no such option on
    if (!TT.isOSBinFormatELF())
      return;
  
-@@ -1126,8 +1156,57 @@
+@@ -1126,8 +1156,68 @@
  void AArch64AsmPrinter::emitFunctionBodyEnd() {
    if (!AArch64FI->getLOHRelated().empty())
      emitLOHs();
@@ -129,6 +130,17 @@ Origin: written for this repository. LLVM's main branch had no such option on
 +  if (!Section)
 +    return;
 +
++  // A call in inline assembly is no call for LLVM. Without a record, the sizes
++  // of all calls in the function are unknown.
++  for (const MachineBasicBlock &MBB : *MF)
++    for (const MachineInstr &MI : MBB)
++      if (MI.isInlineAsm() &&
++          StringRef(MI.getOperand(InlineAsm::MIOp_AsmString).getSymbolName())
++              .contains("bl")) {
++        CallsWithStackArguments.clear();
++        return;
++      }
++
 +  MCSymbol *End = createTempSymbol("stack_args_end");
 +  OutStreamer->emitLabel(End);
 +
@@ -150,7 +162,7 @@ Origin: written for this repository. LLVM's main branch had no such option on
  /// GetCPISymbol - Return the symbol for the specified constant pool entry.
  MCSymbol *AArch64AsmPrinter::GetCPISymbol(unsigned CPID) const {
    // Darwin uses a linker-private symbol name for constant-pools (to
-@@ -2892,6 +2971,9 @@
+@@ -2892,6 +2982,9 @@
      assert(STI->getInstrInfo()->getInstSizeInBytes(*MI) >= InstsEmitted * 4);
    });
  #endif

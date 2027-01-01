@@ -291,6 +291,9 @@ it.
 the calls in `if short { printf(format, a) } else { printf(format, a, b) }`, and the section has one
 size for both.
 
+LLVM does not see a call in inline assembly. If the text of the assembly contains `bl`, the patch writes
+no record for the function, and the sizes of all its calls are unknown.
+
 The option is off by default, and the patch then changes no code. Remove the patch when LLVM can write
 these sizes.
 
