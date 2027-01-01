@@ -234,6 +234,10 @@ expression can then be `(@Sendable () -> Void)?` or the type that the context ex
 `(() -> Void)?`. The solver finds a solution for each type and cannot choose, and the compiler reports
 "failed to produce diagnostic for expression". Swift's issue 78113 describes this case.
 
+If the expression is in the content of `ScrollView`, `TabView`, or `WindowGroup`, the compiler reports
+"ambiguous use of 'init'" instead, because these types have several initializers for the same content.
+The solver prefers one of them, so the patch compares only the solutions with that initializer.
+
 The patch reports an error at the question mark. The error has one of two texts.
 
 - "write '{ open() }' instead of 'open'" has a fix-it if the closure only calls the function. If the
@@ -249,6 +253,29 @@ The patch reports an error at the question mark. The error has one of two texts.
 The program does not compile with or without the patch. Swift's main branch accepts these expressions
 with `-solver-enable-promote-supertypes`, which is off by default. Remove the patch when the pinned
 revision accepts them.
+
+`NumberConversionErrors.patch` applies to the same Swift revision and changes `CSDiagnostics.cpp`,
+`CSFix.cpp`, and `ConstraintSystem.cpp`. A function can have one form for integers and one for
+floating-point numbers, as `CGPoint`, `CGSize`, and `CGRect` do. If a call mixes the two, Swift 6.4
+reports "no exact matches in call to initializer" or asks to convert the floating-point number to an
+integer, which drops the fraction.
+
+The patch looks for another overload with the same name that accepts every argument after
+conversions from integers. If there is one, the compiler reports each integer that needs a conversion
+with "cannot convert value of type 'Int' to expected argument type 'CGFloat'" and a fix-it. If
+several overloads qualify, the patch takes the one with the most arguments of the exact type.
+
+- An argument can be a calculation with `+`, `-`, `*`, `/`, or `%`. If the calculation mixes number
+  types, as in `width + count`, the error stays as it was.
+- `Float` does not convert to `CGFloat` without an expression, so a call with a `Float` argument
+  keeps its error.
+- A generic or unavailable overload does not count. If the rest of the expression uses the result, an
+  overload with another result type counts only if the context expects that type.
+- If an argument calls a generic function, as in `max(width, 10)`, the error can still ask for
+  `Int(width)`.
+
+The program does not compile with or without the patch. Swift's main branch had the same errors on
+31 December 2026. Remove the patch when the pinned revision names the integer.
 
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied

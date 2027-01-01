@@ -490,6 +490,29 @@ struct ArtifactManifestTests {
         #expect(throws: ToolchainError.self) { try manifest.validate() }
     }
 
+    /// Lets `verify-artifact-manifest` read releases without the errors that suggest converting
+    /// integers.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails, or decoded metadata is invalid.
+    @Test func acceptsLegacyNumberConversionErrorsPatch() throws {
+        let manifest = try Self.modified { object in
+            object.removeValue(forKey: "numberConversionErrorsPatchSHA256")
+        }
+        #expect(manifest.numberConversionErrorsPatchSHA256 == nil)
+        try manifest.validate()
+    }
+
+    /// Makes `verify-artifact-manifest` reject an identity of this patch that is not a complete
+    /// SHA-256 digest.
+    ///
+    /// - Throws: Fixture loading or JSON conversion fails.
+    @Test func rejectsInvalidNumberConversionErrorsPatchDigest() throws {
+        let manifest = try Self.modified { object in
+            object["numberConversionErrorsPatchSHA256"] = String(repeating: "g", count: 64)
+        }
+        #expect(throws: ToolchainError.self) { try manifest.validate() }
+    }
+
     /// The manifest keys of the patches of the Foundation macros.
     private static let foundationMacroPatches = [
         "predicateStringComparisonsPatchSHA256", "foundationMacroTargetPatchSHA256",
@@ -699,6 +722,9 @@ struct ArtifactManifestTests {
             restored.constantRangeWarningsPatchSHA256 == original.constantRangeWarningsPatchSHA256)
         #expect(
             restored.ternaryFunctionErrorsPatchSHA256 == original.ternaryFunctionErrorsPatchSHA256)
+        #expect(
+            restored.numberConversionErrorsPatchSHA256
+                == original.numberConversionErrorsPatchSHA256)
     }
 
     /// Development inputs must not select another archive or omit its transfer and integrity
@@ -855,6 +881,7 @@ struct ArtifactManifestTests {
             alwaysWarnDeprecatedPatchSHA256: String(repeating: "b", count: 64),
             constantRangeWarningsPatchSHA256: String(repeating: "e", count: 64),
             ternaryFunctionErrorsPatchSHA256: String(repeating: "f", count: 64),
+            numberConversionErrorsPatchSHA256: String(repeating: "8", count: 64),
             macroPatchSHA256: String(repeating: "c", count: 64),
             predicateStringComparisonsPatchSHA256: String(repeating: "d", count: 64),
             foundationMacroTargetPatchSHA256: String(repeating: "e", count: 64),

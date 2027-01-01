@@ -4,7 +4,9 @@ such as `isActive ? open : nil` where the context expects `(() -> Void)?`. The n
 the expression can then be a `@Sendable` function or the function type of the context, and the type
 checker prefers neither. Two function names have the same problem if the context expects
 `() -> Void`, and so has a closure if the context expects an optional function of the main actor. In
-a result builder, the error is at the outer expression and not at the ternary.
+a result builder, the error is at the outer expression and not at the ternary. If the expression is in
+the closure of a function with several overloads, such as the initializer of `ScrollView`, Swift 6.4
+reports "ambiguous use of 'init'".
 
 This patch reports an error at the question mark. If the context expects a function type without
 `@Sendable` and without a global actor, the error names a closure that calls the function, such as
@@ -43,12 +45,10 @@ had it on 23 December 2026.
  #include "swift/Sema/CSDisjunction.h"
  #include "swift/Sema/CSFix.h"
  #include "swift/Sema/ConstraintGraph.h"
-@@ -2040,8 +2041,282 @@
-     break;
-   }
+@@ -2042,6 +2043,285 @@
    return IUOReferenceKind::ReturnValue;
-+}
-+
+ }
+ 
 +/// Writes the closure that calls the function or variable that \p expr names,
 +/// such as `{ delete(at: $0) }`.
 +///
@@ -201,15 +201,23 @@ had it on 23 December 2026.
 +                       : getActorIsolationOfContext(cs.DC, getClosureIsolation);
 +  return isolation.isGlobalActor() &&
 +         isolation.getGlobalActor()->isEqual(actor);
- }
- 
++}
++
++/// Returns the ternary expression whose type the variable stands for.
++static TernaryExpr *getTernaryWithType(TypeVariableType *typeVar) {
++  auto *locator = typeVar->getImpl().getLocator();
++  if (!locator || !locator->getPath().empty())
++    return nullptr;
++  return getAsExpr<TernaryExpr>(locator->getAnchor());
++}
++
 +/// Explains why the solver cannot choose the type of `?:`.
 +///
 +/// The name of a function is `@Sendable` in `isActive ? open : nil`. If the
 +/// context expects a function without the attribute, both types fit, and no
 +/// solution is better than the other.
 +static bool diagnoseAmbiguousTernary(ConstraintSystem &cs,
-+                                     ArrayRef<Solution> solutions) {
++                                     ArrayRef<const Solution *> solutions) {
 +  auto stripConcurrency = [](Type type) {
 +    return type->stripConcurrency(/*recurse=*/true, /*dropGlobalActor=*/true);
 +  };
@@ -220,17 +228,14 @@ had it on 23 December 2026.
 +  // Each ternary with the function type that the solutions agree on if the
 +  // attributes do not count.
 +  llvm::SmallMapVector<TernaryExpr *, Type, 2> ternaries;
-+  for (auto &binding : solutions.front().typeBindings) {
-+    auto *locator = binding.first->getImpl().getLocator();
-+    if (!locator || !locator->getPath().empty())
-+      continue;
-+    auto *ternary = getAsExpr<TernaryExpr>(locator->getAnchor());
++  for (auto &binding : solutions.front()->typeBindings) {
++    auto *ternary = getTernaryWithType(binding.first);
 +    if (!ternary)
 +      continue;
 +
 +    SmallVector<Type, 4> types;
-+    for (auto &solution : solutions)
-+      types.push_back(solution.typeBindings.lookup(binding.first));
++    for (auto *solution : solutions)
++      types.push_back(solution->typeBindings.lookup(binding.first));
 +    if (llvm::any_of(types, [](Type type) { return type.isNull(); }))
 +      continue;
 +
@@ -269,8 +274,8 @@ had it on 23 December 2026.
 +
 +  auto &DE = cs.getASTContext().Diags;
 +  auto &SM = cs.getASTContext().SourceMgr;
-+  bool hasFixes = llvm::any_of(solutions, [](const Solution &solution) {
-+    return !solution.Fixes.empty();
++  bool hasFixes = llvm::any_of(solutions, [](const Solution *solution) {
++    return !solution->Fixes.empty();
 +  });
 +  for (auto &entry : ternaries) {
 +    auto *ternary = entry.first;
@@ -289,15 +294,15 @@ had it on 23 December 2026.
 +      if (!canUseClosures || isa<NilLiteralExpr>(branch) ||
 +          isa<ClosureExpr>(branch))
 +        return;
-+      auto closure = getClosureCalling(solutions.front(), branch, isEquivalent);
++      auto closure = getClosureCalling(*solutions.front(), branch, isEquivalent);
 +      auto *type = solutions.front()
-+                       .getResolvedType(branch)
++                       ->getResolvedType(branch)
 +                       ->getRValueType()
 +                       ->getAs<FunctionType>();
 +      // If the name has the plain type, the context expects another type.
 +      canUseClosures = !closure.empty() && !type->isEqual(plainType) &&
 +                       stripConcurrency(type)->isEqual(plainType) &&
-+                       canCallFromClosure(solutions.front(), branch, type);
++                       canCallFromClosure(*solutions.front(), branch, type);
 +      closures.push_back({branch, closure});
 +    };
 +    forEachBranch(ternary, visit);
@@ -326,22 +331,65 @@ had it on 23 December 2026.
  SolutionResult ConstraintSystem::salvage() {
    if (isDebugMode()) {
      llvm::errs() << "---Attempting to salvage and emit diagnostics---\n";
-@@ -2111,6 +2386,9 @@
+@@ -2111,6 +2391,10 @@
      // Remove solutions that require fixes; the fixes in those systems should
      // be diagnosed rather than any ambiguity.
      auto hasFixes = [](const Solution &sol) { return !sol.Fixes.empty(); };
 +    if (viable.size() > 1 && llvm::all_of(viable, hasFixes) &&
-+        diagnoseAmbiguousTernary(*this, viable))
++        diagnoseAmbiguousTernary(
++            *this, llvm::to_vector<4>(llvm::make_pointer_range(viable))))
 +      return SolutionResult::forAmbiguous(viable);
      auto newEnd = std::remove_if(viable.begin(), viable.end(), hasFixes);
      viable.erase(newEnd, viable.end());
  
-@@ -3425,7 +3703,7 @@
+@@ -3250,6 +3534,40 @@
+   // Produce a diff of the solutions.
+   SolutionDiff diff(solutions);
+ 
++  // If a function such as the initializer of `ScrollView` has several
++  // overloads, each overload has a solution for each type of a ternary. The
++  // solver prefers one overload, so only the ternary is ambiguous.
++  if (llvm::any_of(solutions.front().typeBindings, [](const auto &binding) {
++        return getTernaryWithType(binding.first);
++      })) {
++    SmallVector<unsigned, 4> preferred;
++    for (unsigned i : indices(solutions)) {
++      if (llvm::none_of(indices(solutions), [&](unsigned other) {
++            return other != i &&
++                   compareSolutions(*this, solutions, diff, other, i) ==
++                       SolutionCompareResult::Better;
++          }))
++        preferred.push_back(i);
++    }
++
++    bool hasOneOverload =
++        preferred.size() > 1 &&
++        llvm::all_of(diff.overloads, [&](const auto &overload) {
++          auto first = overload.choices[preferred.front()];
++          return llvm::all_of(preferred, [&](unsigned i) {
++            return overload.choices[i].getOpaqueChoiceSimple() ==
++                   first.getOpaqueChoiceSimple();
++          });
++        });
++    if (hasOneOverload) {
++      SmallVector<const Solution *, 4> preferredSolutions;
++      for (unsigned i : preferred)
++        preferredSolutions.push_back(&solutions[i]);
++      if (diagnoseAmbiguousTernary(*this, preferredSolutions))
++        return true;
++    }
++  }
++
+   // Find the locators which have the largest numbers of distinct overloads.
+   std::optional<unsigned> bestOverload;
+   // Overloads are scored by lexicographical comparison of (# of distinct
+@@ -3425,7 +3743,8 @@
    // FIXME: If we inferred different types for literals (for example),
    // could diagnose ambiguity that way as well.
  
 -  return false;
-+  return diagnoseAmbiguousTernary(*this, solutions);
++  return diagnoseAmbiguousTernary(
++      *this, llvm::to_vector<4>(llvm::make_pointer_range(solutions)));
  }
  
  void OpenGenericTypeRequirements::operator()(GenericTypeDecl *decl,

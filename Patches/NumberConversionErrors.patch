@@ -1,0 +1,281 @@
+Swift 6.4 gives poor errors if a call mixes integers and floating-point numbers and the function has
+one form for each. `CGPoint(x: i, y: height)`, where `i` is an `Int` and `height` is a `CGFloat`,
+reports "no exact matches in call to initializer". `CGRect(x: i, y: 0, width: width, height: 10)`
+asks for `Int(width)`, which drops the fraction.
+
+This patch reports the integers in such a call and suggests `CGFloat(i)`. It looks for another
+overload with the same name that accepts every argument after conversions from integers. Number
+literals fit every number type, and `Double` and `CGFloat` convert to each other. The numbers can be
+part of a calculation such as `width / 2`. If the rest of the expression uses the result, an overload
+with another result type has to fit there. If there is no such overload, the error stays as it was.
+The new code runs only after the type checker has rejected the call, so the patch does not change
+which programs compile.
+
+Origin: written for this repository. Swift's main branch had the problem on 31 December 2026.
+
+--- a/include/swift/Sema/CSFix.h
++++ b/include/swift/Sema/CSFix.h
+@@ -2537,6 +2537,14 @@
+ 
+   bool diagnose(const Solution &solution, bool asNote = false) const override;
+ 
++  /// If this mismatch converts a floating-point number to an integer, find the
++  /// conversions from integers that another overload needs instead.
++  SmallVector<std::pair<Expr *, Type>, 4>
++  findConversionsFromIntegers(const Solution &solution) const;
++
++  /// Diagnose the conversions of \c findConversionsFromIntegers.
++  bool diagnoseConversionsFromIntegers(const Solution &solution) const;
++
+   static AllowArgumentMismatch *create(ConstraintSystem &cs, Type argType,
+                                        Type paramType,
+                                        ConstraintLocator *locator);
+--- a/lib/Sema/CSDiagnostics.cpp
++++ b/lib/Sema/CSDiagnostics.cpp
+@@ -7629,6 +7629,23 @@
+   if (diagnoseKeyPathAsFunctionResultMismatch())
+     return true;
+ 
++  // Every floating-point number of a call has its own failure. The first one
++  // diagnoses the call.
++  auto conversions = findConversionsFromIntegers();
++  if (!conversions.empty()) {
++    for (auto *fix : getSolution().Fixes) {
++      if (fix->getLocator() == getLocator())
++        break;
++      auto *mismatch = fix->getAs<AllowArgumentMismatch>();
++      if (!mismatch)
++        continue;
++      auto earlier = mismatch->findConversionsFromIntegers(getSolution());
++      if (!earlier.empty() && earlier[0].first == conversions[0].first)
++        return false;
++    }
++    return diagnoseConversionsFromIntegers();
++  }
++
+   auto argType = getFromType();
+ 
+   // Unresolved key path argument requires a tailored diagnostic
+@@ -7672,6 +7689,156 @@
+ 
+   tryFixIts(diag);
+   return true;
++}
++
++/// \returns the operands if the expression is a calculation such as `-a` or
++/// `a + b`, where the operands and the result have the same type.
++static SmallVector<Expr *, 2> getArithmeticOperands(Expr *expr) {
++  auto *apply = dyn_cast<ApplyExpr>(expr->getSemanticsProvidingExpr());
++  if (!apply || !(isa<PrefixUnaryExpr>(apply) || isa<BinaryExpr>(apply)))
++    return {};
++
++  auto name = getOperatorName(apply->getFn());
++  if (!name || !name->isArithmeticOperator())
++    return {};
++
++  SmallVector<Expr *, 2> operands;
++  for (auto arg : *apply->getArgs())
++    operands.push_back(arg.getExpr());
++  return operands;
++}
++
++/// Collects the operands of a calculation that are not number literals. If
++/// there are none, the calculation can have any number type.
++static void collectNumbers(Expr *expr, SmallVectorImpl<Expr *> &numbers) {
++  auto operands = getArithmeticOperands(expr);
++  for (auto *operand : operands)
++    collectNumbers(operand, numbers);
++  if (operands.empty() &&
++      !isa<NumberLiteralExpr>(expr->getSemanticsProvidingExpr()))
++    numbers.push_back(expr);
++}
++
++SmallVector<std::pair<Expr *, Type>, 4>
++ArgumentMismatchFailure::findConversionsFromIntegers() const {
++  auto isFloatingPoint = [](Type type) {
++    return type->isStdlibFloat() || type->isCGFloat();
++  };
++
++  if (!isFloatingPoint(getFromType()) || !getToType()->isStdlibInteger())
++    return {};
++
++  // The floating-point number can be part of a calculation in the argument.
++  auto *expr = getAsExpr(getRawAnchor());
++  while (expr && (isa<ParenExpr>(expr) || !getArithmeticOperands(expr).empty()))
++    expr = findParentExpr(expr);
++
++  auto *call = dyn_cast_or_null<CallExpr>(expr);
++  auto choice =
++      call ? getCalleeOverloadChoiceIfAvailable(getConstraintLocator(call))
++           : std::nullopt;
++  auto *callee = choice ? dyn_cast_or_null<AbstractFunctionDecl>(
++                              choice->choice.getDeclOrNull())
++                        : nullptr;
++  if (!callee)
++    return {};
++
++  // The type of the numbers in each argument, or null if there are only
++  // literals.
++  auto *args = call->getArgs();
++  SmallVector<Type, 4> types;
++  for (auto arg : *args) {
++    SmallVector<Expr *, 4> numbers;
++    collectNumbers(arg.getExpr(), numbers);
++
++    Type type;
++    for (auto *number : numbers) {
++      if (type && !type->isEqual(getType(number)))
++        return {};
++      type = getType(number);
++    }
++    types.push_back(type);
++  }
++
++  auto name = DeclNameRef(callee->getName());
++  auto *nominal = callee->getDeclContext()->getSelfNominalTypeDecl();
++  auto overloads =
++      nominal ? TypeChecker::lookupMember(
++                    getDC(), nominal->getDeclaredInterfaceType(), name)
++              : TypeChecker::lookupUnqualified(getDC(), name, getLoc());
++
++  // If the rest of the expression uses the result, an overload with another
++  // result type could be wrong there.
++  auto getResultType = [](AbstractFunctionDecl *decl) {
++    auto type = decl->hasImplicitSelfDecl() ? decl->getMethodInterfaceType()
++                                            : decl->getInterfaceType();
++    return type->castTo<AnyFunctionType>()->getResult();
++  };
++  auto resultType = getResultType(callee);
++  auto expectedType = getContextualType(call);
++  bool usesResult = expectedType || findParentExpr(call);
++
++  SmallVector<std::pair<Expr *, Type>, 4> best;
++  unsigned bestNumExact = 0;
++
++  for (const auto &entry : overloads) {
++    auto *overload = dyn_cast<AbstractFunctionDecl>(entry.getValueDecl());
++    if (!overload || overload == callee || overload->isUnavailable() ||
++        overload->getGenericParams() ||
++        overload->isInstanceMember() != callee->isInstanceMember() ||
++        overload->getParameters()->size() != args->size())
++      continue;
++
++    auto newResultType = getResultType(overload);
++    if (usesResult && !newResultType->isEqual(resultType) &&
++        !(expectedType && newResultType->isEqual(expectedType)))
++      continue;
++
++    SmallVector<std::pair<Expr *, Type>, 4> conversions;
++    unsigned numExact = 0;
++    bool matches = llvm::all_of(indices(*args), [&](unsigned index) {
++      auto *param = overload->getParameters()->get(index);
++      auto paramType = param->getInterfaceType();
++      if (param->isInOut() || param->isVariadic() || param->isAutoClosure())
++        return false;
++
++      auto type = types[index];
++      if (type && type->isEqual(paramType)) {
++        ++numExact;
++        return true;
++      }
++
++      if (!isFloatingPoint(paramType))
++        return false;
++      if (type && type->isStdlibInteger())
++        conversions.push_back({args->getExpr(index), paramType});
++      // `Double` and `CGFloat` convert to each other without an expression.
++      return !type || type->isStdlibInteger() ||
++             (type->isDouble() && paramType->isCGFloat()) ||
++             (type->isCGFloat() && paramType->isDouble());
++    });
++
++    if (matches && !conversions.empty() &&
++        (best.empty() || numExact > bestNumExact)) {
++      best = std::move(conversions);
++      bestNumExact = numExact;
++    }
++  }
++  return best;
++}
++
++bool ArgumentMismatchFailure::diagnoseConversionsFromIntegers() const {
++  auto conversions = findConversionsFromIntegers();
++  for (const auto &[arg, paramType] : conversions) {
++    auto argType = getType(arg);
++    ContextualFailure failure(getSolution(), CTP_CallArgument, argType,
++                              paramType, getConstraintLocator(arg));
++    auto diag = emitDiagnosticAt(
++        arg->getLoc(), diag::cannot_convert_argument_value, argType, paramType);
++    diag.highlight(arg->getSourceRange());
++    failure.tryFixIts(diag);
++  }
++  return !conversions.empty();
+ }
+ 
+ bool ArgumentMismatchFailure::diagnoseAsNote() {
+--- a/lib/Sema/CSDiagnostics.h
++++ b/lib/Sema/CSDiagnostics.h
+@@ -2276,6 +2276,22 @@
+   /// without importing RegexBuilder.
+   bool diagnoseAttemptedRegexBuilder() const;
+ 
++  /// If a floating-point number would have to become an integer, find an
++  /// overload that accepts all arguments after conversions from integers. For
++  /// example, \c i is an integer here and \c height is not:
++  ///
++  /// CGPoint(x: i, y: height)
++  ///
++  /// `CGFloat(i)` is the better conversion, because `Int(height)` drops the
++  /// fraction.
++  ///
++  /// \returns The arguments to convert with their new types, or an empty vector
++  /// if there is no such overload.
++  SmallVector<std::pair<Expr *, Type>, 4> findConversionsFromIntegers() const;
++
++  /// Tailored diagnostic for \c findConversionsFromIntegers.
++  bool diagnoseConversionsFromIntegers() const;
++
+ protected:
+   /// \returns The position of the argument being diagnosed, starting at 1.
+   unsigned getArgPosition() const { return Info->getArgPosition(); }
+--- a/lib/Sema/CSFix.cpp
++++ b/lib/Sema/CSFix.cpp
+@@ -1961,6 +1961,21 @@
+   return failure.diagnose(asNote);
+ }
+ 
++SmallVector<std::pair<Expr *, Type>, 4>
++AllowArgumentMismatch::findConversionsFromIntegers(
++    const Solution &solution) const {
++  return ArgumentMismatchFailure(solution, getFromType(), getToType(),
++                                 getLocator())
++      .findConversionsFromIntegers();
++}
++
++bool AllowArgumentMismatch::diagnoseConversionsFromIntegers(
++    const Solution &solution) const {
++  return ArgumentMismatchFailure(solution, getFromType(), getToType(),
++                                 getLocator())
++      .diagnoseConversionsFromIntegers();
++}
++
+ AllowArgumentMismatch *
+ AllowArgumentMismatch::create(ConstraintSystem &cs, Type argType,
+                               Type paramType, ConstraintLocator *locator) {
+--- a/lib/Sema/ConstraintSystem.cpp
++++ b/lib/Sema/ConstraintSystem.cpp
+@@ -2935,6 +2935,14 @@
+     return primaryFix.second->diagnose(*primaryFix.first);
+   }
+ 
++  // If one overload needs a conversion to an integer and another one needs
++  // only conversions from integers, there is nothing to choose.
++  for (const auto &entry : aggregateFix) {
++    auto *mismatch = entry.second->getAs<AllowArgumentMismatch>();
++    if (mismatch && mismatch->diagnoseConversionsFromIntegers(*entry.first))
++      return true;
++  }
++
+   {
+     auto fixKind = aggregateFix.front().second->getKind();
+     if (llvm::all_of(
