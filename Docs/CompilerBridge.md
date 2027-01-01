@@ -185,8 +185,8 @@ The section starts with its version. All numbers use little-endian byte order.
 | 4 | The version of this format, which is 1. |
 | 4 | Zero. |
 
-A record follows for each function that the compiler wrote. A function with a call in inline assembly
-has no record, because the compiler does not know that call.
+A record follows for each function that the compiler wrote. A function with inline assembly from a C
+header has no record, because the compiler does not know the calls in it.
 
 | Bytes | Contents |
 | --- | --- |
@@ -206,8 +206,6 @@ Read the section with these rules.
   that it adds late, and for the calls of code that it does not optimize.
 - If a call is outside of all records, its size is unknown. This is true for each call of an object
   file without the section.
-- If inline assembly leaves a function with a branch such as `b`, the record of the function does not
-  show it.
 
 The relocations of the section are local, as those of `__LD,__compact_unwind`. A tool that reads the
 object file does not need them.

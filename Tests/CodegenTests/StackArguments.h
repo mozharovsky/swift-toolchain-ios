@@ -29,7 +29,11 @@ static inline void readBuffer(long count) {
   readPointer(buffer);
 }
 
-/// Calls a function from inline assembly, where the compiler does not see the call.
+/// Calls a function from inline assembly. The instruction is an encoded `blr x0`, so its text does not
+/// show the call.
 static inline void readFromAssembly(void) {
-  __asm__ volatile("bl _readPointer" ::: "x0", "x30", "memory");
+  __asm__ volatile(".inst 0xd63f0000" ::: "x0", "x30", "memory");
 }
+
+/// Has assembly that Swift also writes itself.
+static inline void doNothing(void) { __asm__ volatile("nop"); }

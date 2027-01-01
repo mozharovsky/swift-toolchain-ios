@@ -66,3 +66,11 @@ public func assembly() {
     readFromAssembly()
     readTen(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
 }
+
+// sizes of harmless: 16
+/// Has inline assembly that the compiler knows, so the sizes stay known.
+@_silgen_name("harmless")
+public func harmless() {
+    doNothing()
+    readTen(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+}
