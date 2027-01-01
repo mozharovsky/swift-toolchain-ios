@@ -8,8 +8,9 @@ on the instruction of the call until the assembly printer writes it, so moved or
 change it. If a later pass adds a call, the section says that its size is unknown.
 
 The section has no record of a function with a call that an entry cannot describe. LLVM does not see
-a call in inline assembly, so only the three texts that Swift writes itself count as free of calls. A
-call with pointer authentication has other code before its branch.
+a call in inline assembly. Only the texts that Swift writes itself count as free of calls. They are an
+empty text, `nop`, and the marker for `objc_retainAutoreleaseReturnValue`. A call with pointer
+authentication has other code before its branch.
 
 LLVM can merge two calls that differ only in their stack arguments, such as two calls of `printf`. A
 merged call would have the size of one of them. With the option, LLVM keeps calls with different sizes
