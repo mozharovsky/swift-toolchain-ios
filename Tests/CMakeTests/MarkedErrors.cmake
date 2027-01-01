@@ -1,7 +1,7 @@
 # The check runs the packaged simulator compiler in a booted iOS Simulator. The compiler builds the
 # file in Tests/DiagnosticTests that TOOLCHAIN_TEST_FIXTURE names. It must report the error that the
 # comment of each marked line names, and no other error. If a header has the name of the file, the
-# compiler imports it.
+# compiler imports it. If the file imports SwiftUI, the compiler reads the SDK of the iOS Simulator.
 foreach(input TOOLCHAIN_TEST_FIXTURE TOOLCHAIN_TEST_FRAMEWORKS TOOLCHAIN_TEST_SIMULATOR
     TOOLCHAIN_BOOTSTRAP_ROOT)
   if(NOT DEFINED ${input} OR "${${input}}" STREQUAL "")
@@ -18,7 +18,9 @@ set(TOOLCHAIN_PLATFORM simulator)
 include("${TOOLCHAIN_SOURCE_DIR}/CMake/Inputs.cmake")
 file(REMOVE_RECURSE "${TOOLCHAIN_TEST_ROOT}")
 # The empty directory stands in for an Apple SDK, so the compile reads no SDK file.
-file(MAKE_DIRECTORY "${TOOLCHAIN_TEST_ROOT}/sdk")
+set(sdk "${TOOLCHAIN_TEST_ROOT}/sdk")
+set(target arm64-apple-ios26.0)
+file(MAKE_DIRECTORY "${sdk}")
 set(tool "${TOOLCHAIN_TEST_ROOT}/FrontendTool")
 execute_process(COMMAND xcrun --sdk "${TOOLCHAIN_APPLE_SDK}" clang -target "${TOOLCHAIN_COMPILER_HOST}"
   -Wall -Wextra -Werror -Wpedantic -I "${TOOLCHAIN_SOURCE_DIR}/Sources/CompilerBridge"
@@ -32,6 +34,11 @@ if(EXISTS "${fixture}.h")
   set(header -import-objc-header "${fixture}.h")
 endif()
 file(READ "${fixture}.swift" source)
+if(source MATCHES "\nimport SwiftUI\n")
+  set(target "${target}-simulator")
+  execute_process(COMMAND xcrun --sdk "${TOOLCHAIN_APPLE_SDK}" --show-sdk-path
+    OUTPUT_VARIABLE sdk OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+endif()
 # A list in CMake drops empty elements unless each line has a character.
 string(REPLACE ";" "," source "${source}")
 string(REPLACE "\n" " ;" lines "${source}")
@@ -53,7 +60,7 @@ endif()
 
 execute_process(COMMAND xcrun simctl spawn "${TOOLCHAIN_TEST_SIMULATOR}" "${tool}"
   -c "${fixture}.swift" ${header} -O
-  -target arm64-apple-ios26.0 -sdk "${TOOLCHAIN_TEST_ROOT}/sdk"
+  -target "${target}" -sdk "${sdk}"
   -resource-dir "${TOOLCHAIN_BOOTSTRAP_ROOT}/lib/swift" -parse-as-library -swift-version 6
   -disable-objc-attr-requires-foundation-module
   -module-name Fixture -module-cache-path "${TOOLCHAIN_TEST_ROOT}/module-cache"

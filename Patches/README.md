@@ -234,6 +234,10 @@ expression can then be `(@Sendable () -> Void)?` or the type that the context ex
 `(() -> Void)?`. The solver finds a solution for each type and cannot choose, and the compiler reports
 "failed to produce diagnostic for expression". Swift's issue 78113 describes this case.
 
+If the expression is in the content of `ScrollView`, `TabView`, or `WindowGroup`, the compiler reports
+"ambiguous use of 'init'" instead, because these types have several initializers for the same content.
+The solver prefers one of them, so the patch compares only the solutions with that initializer.
+
 The patch reports an error at the question mark. The error has one of two texts.
 
 - "write '{ open() }' instead of 'open'" has a fix-it if the closure only calls the function. If the
@@ -266,6 +270,8 @@ several overloads qualify, the patch takes the one with the most arguments of th
 - `Float` does not convert to `CGFloat` without an expression, so a call with a `Float` argument
   keeps its error.
 - A generic or unavailable overload does not count.
+- If an argument calls a generic function, as in `max(width, 10)`, the error can still ask for
+  `Int(width)`.
 
 The program does not compile with or without the patch. Swift's main branch had the same errors on
 31 December 2026. Remove the patch when the pinned revision names the integer.
