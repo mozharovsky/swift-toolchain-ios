@@ -294,7 +294,8 @@ size for both.
 LLVM does not see a call in inline assembly. Assembly can have a call in many forms, such as
 `.inst 0xd63f0000`, so the patch does not search for one. It knows the three texts that Swift writes
 itself. A function with any other inline assembly gets no record, and the sizes of all its calls are
-unknown.
+unknown. The same is true for a function with a call that becomes more than one instruction, such as a
+call with pointer authentication.
 
 The option is off by default, and the patch then changes no code. Remove the patch when LLVM can write
 these sizes.

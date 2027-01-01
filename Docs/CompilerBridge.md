@@ -185,8 +185,13 @@ The section starts with its version. All numbers use little-endian byte order.
 | 4 | The version of this format, which is 1. |
 | 4 | Zero. |
 
-A record follows for each function that the compiler wrote. A function with inline assembly from a C
-header has no record, because the compiler does not know the calls in it.
+A record follows for each function that the compiler wrote, with two exceptions.
+
+- The compiler does not know the calls in inline assembly. A function has no record if it has inline
+  assembly with a text other than an empty one, `nop`, or Swift's marker for
+  `objc_retainAutoreleaseReturnValue`.
+- A function has no record if it has a call with pointer authentication or signs its return address.
+  Such a call has other code before its branch. Code for `arm64` has neither.
 
 | Bytes | Contents |
 | --- | --- |
