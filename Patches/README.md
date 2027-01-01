@@ -277,6 +277,23 @@ several overloads qualify, the patch takes the one with the most arguments of th
 The program does not compile with or without the patch. Swift's main branch had the same errors on
 31 December 2026. Remove the patch when the pinned revision names the integer.
 
+`StackArgumentSizes.patch` applies to the same LLVM revision as `AppleFileSystemMetadata.patch`. It adds
+the option `-aarch64-emit-stack-argument-sizes`, which writes the size of the stack arguments of each
+call into a section of a Mach-O file for arm64.
+[Sizes of stack arguments](../Docs/CompilerBridge.md#sizes-of-stack-arguments) describes the section.
+
+`LowerCall` in `AArch64ISelLowering.cpp` computes the size from the types of the arguments and puts it
+on the call as `PCSections` metadata. `AArch64AsmPrinter.cpp` writes the section. The metadata stays on
+the instruction when LLVM moves or copies the call, and the stores of the arguments have no effect on
+it.
+
+`MachineInstr::isIdenticalTo` compares the metadata of two calls. Without this comparison, LLVM merges
+the calls in `if short { printf(format, a) } else { printf(format, a, b) }`, and the section has one
+size for both.
+
+The option is off by default, and the patch then changes no code. Remove the patch when LLVM can write
+these sizes.
+
 `BundledMacroLibraries.patch` applies to SwiftSyntax commit
 `050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf`. Macro preparation applies it to a copied
 `LibraryPluginProvider.swift` file. The provider calls the same validator through a private C module

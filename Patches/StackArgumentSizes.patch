@@ -1,0 +1,210 @@
+The machine code of a call does not say how many bytes of arguments the call passes on the stack.
+LLVM computes this number from the types of the arguments and drops it after the code of the call is
+complete.
+
+This patch adds the option `-aarch64-emit-stack-argument-sizes`. With it, a Mach-O file for arm64 has
+the section `__LLVM,__stack_args` with the size of the stack arguments of each call. The number stays
+on the instruction of the call until the assembly printer writes it, so moved or merged stores cannot
+change it. If a later pass adds a call, the section says that its size is unknown.
+
+LLVM can merge two calls that differ only in their stack arguments, such as two calls of `printf`. A
+merged call would have the size of one of them. With the option, LLVM keeps calls with different sizes
+apart. Without the option, the patch changes no code.
+
+Origin: written for this repository. LLVM's main branch had no such option on
+1 January 2027.
+
+--- a/llvm/lib/CodeGen/AsmPrinter/AsmPrinter.cpp
++++ b/llvm/lib/CodeGen/AsmPrinter/AsmPrinter.cpp
+@@ -1850,7 +1850,9 @@
+       if (MCSymbol *S = MI.getPreInstrSymbol())
+         OutStreamer->emitLabel(S);
+ 
+-      if (MDNode *MD = MI.getPCSections())
++      // Mach-O has no PC sections. AArch64AsmPrinter reads the metadata itself.
++      if (MDNode *MD = MI.getPCSections();
++          MD && !TM.getTargetTriple().isOSBinFormatMachO())
+         emitPCSectionsLabel(*MF, *MD);
+ 
+       for (auto &Handler : Handlers)
+--- a/llvm/lib/CodeGen/MachineInstr.cpp
++++ b/llvm/lib/CodeGen/MachineInstr.cpp
+@@ -728,6 +728,9 @@
+   // Call instructions with different CFI types are not identical.
+   if (isCall() && getCFIType() != Other.getCFIType())
+     return false;
++  // A merged call would keep the metadata of only one of the two calls.
++  if (isCall() && getPCSections() != Other.getPCSections())
++    return false;
+ 
+   return true;
+ }
+--- a/llvm/lib/Target/AArch64/AArch64AsmPrinter.cpp
++++ b/llvm/lib/Target/AArch64/AArch64AsmPrinter.cpp
+@@ -76,6 +76,8 @@
+ using namespace llvm;
+ 
+ enum PtrauthCheckMode { Default, Unchecked, Poison, Trap };
++extern cl::opt<bool> EmitStackArgumentSizes;
++
+ static cl::opt<PtrauthCheckMode> PtrauthAuthChecks(
+     "aarch64-ptrauth-auth-checks", cl::Hidden,
+     cl::values(clEnumValN(Unchecked, "none", "don't test for failure"),
+@@ -309,6 +311,25 @@
+   /// Emit the LOHs contained in AArch64FI.
+   void emitLOHs();
+ 
++  /// A call and the number of bytes that it passes on the stack.
++  struct StackArguments {
++    MCSymbol *Call;
++    uint32_t Size;
++  };
++
++  /// The calls of the function that pass stack arguments, in their order.
++  SmallVector<StackArguments> CallsWithStackArguments;
++
++  /// Return the section for the sizes of stack arguments, or null if the
++  /// option is off or the file is no Mach-O file.
++  MCSection *getStackArgumentsSection() const;
++
++  /// Remember a call that passes stack arguments or has an unknown size.
++  void recordStackArguments(const MachineInstr &Call);
++
++  /// Write the record of the function into the section.
++  void emitStackArguments();
++
+   void emitMovXReg(Register Dest, Register Src);
+   void emitMOVZ(Register Dest, uint64_t Imm, unsigned Shift);
+   void emitMOVK(Register Dest, uint64_t Imm, unsigned Shift);
+@@ -356,6 +377,15 @@
+   if (TM.getTargetTriple().isOSBinFormatMachO())
+     EmitPtrAuthVersion(M);
+ 
++  if (MCSection *Section = getStackArgumentsSection()) {
++    OutStreamer->pushSection();
++    OutStreamer->switchSection(Section);
++    OutStreamer->AddComment("Version");
++    OutStreamer->emitInt32(1);
++    OutStreamer->emitInt32(0);
++    OutStreamer->popSection();
++  }
++
+   if (!TT.isOSBinFormatELF())
+     return;
+ 
+@@ -1126,8 +1156,57 @@
+ void AArch64AsmPrinter::emitFunctionBodyEnd() {
+   if (!AArch64FI->getLOHRelated().empty())
+     emitLOHs();
++  emitStackArguments();
+ }
+ 
++MCSection *AArch64AsmPrinter::getStackArgumentsSection() const {
++  if (!EmitStackArgumentSizes || !TM.getTargetTriple().isOSBinFormatMachO())
++    return nullptr;
++  return OutContext.getMachOSection("__LLVM", "__stack_args",
++                                    MachO::S_ATTR_DEBUG,
++                                    SectionKind::getMetadata());
++}
++
++void AArch64AsmPrinter::recordStackArguments(const MachineInstr &Call) {
++  if (!getStackArgumentsSection())
++    return;
++
++  // A call that a later pass added has no note. Its size is unknown.
++  uint32_t Size = UINT32_MAX;
++  if (const MDNode *Note = Call.getPCSections())
++    if (auto *Value = mdconst::dyn_extract<ConstantInt>(Note->getOperand(0)))
++      Size = Value->getZExtValue();
++  if (Size == 0)
++    return;
++
++  MCSymbol *Label = createTempSymbol("stack_args");
++  OutStreamer->emitLabel(Label);
++  CallsWithStackArguments.push_back({Label, Size});
++}
++
++void AArch64AsmPrinter::emitStackArguments() {
++  MCSection *Section = getStackArgumentsSection();
++  if (!Section)
++    return;
++
++  MCSymbol *End = createTempSymbol("stack_args_end");
++  OutStreamer->emitLabel(End);
++
++  // A function without such a call has a record as well. Without a record, a
++  // reader could not tell whether the sizes are 0 or unknown.
++  OutStreamer->pushSection();
++  OutStreamer->switchSection(Section);
++  OutStreamer->emitSymbolValue(CurrentFnSym, 8);
++  emitLabelDifference(End, CurrentFnSym, 4);
++  OutStreamer->emitInt32(CallsWithStackArguments.size());
++  for (const StackArguments &Arguments : CallsWithStackArguments) {
++    emitLabelDifference(Arguments.Call, CurrentFnSym, 4);
++    OutStreamer->emitInt32(Arguments.Size);
++  }
++  OutStreamer->popSection();
++  CallsWithStackArguments.clear();
++}
++
+ /// GetCPISymbol - Return the symbol for the specified constant pool entry.
+ MCSymbol *AArch64AsmPrinter::GetCPISymbol(unsigned CPID) const {
+   // Darwin uses a linker-private symbol name for constant-pools (to
+@@ -2892,6 +2971,9 @@
+     assert(STI->getInstrInfo()->getInstSizeInBytes(*MI) >= InstsEmitted * 4);
+   });
+ #endif
++
++  if (MI->isCall())
++    recordStackArguments(*MI);
+ 
+   // Do any auto-generated pseudo lowerings.
+   if (MCInst OutInst; lowerPseudoInstExpansion(MI, OutInst)) {
+--- a/llvm/lib/Target/AArch64/AArch64ISelLowering.cpp
++++ b/llvm/lib/Target/AArch64/AArch64ISelLowering.cpp
+@@ -138,6 +138,12 @@
+                                     cl::desc("Combine ext and trunc to TBL"),
+                                     cl::init(true));
+ 
++cl::opt<bool> EmitStackArgumentSizes(
++    "aarch64-emit-stack-argument-sizes", cl::Hidden,
++    cl::desc("Write the size of the stack arguments of each call into a "
++             "section of a Mach-O file"),
++    cl::init(false));
++
+ // All of the XOR, OR and CMP use ALU ports, and data dependency will become the
+ // bottleneck after this transform on high end CPU. So this max leaf node
+ // limitation is guard cmp+ccmp will be profitable.
+@@ -9032,6 +9038,14 @@
+   // Get a count of how many bytes are to be pushed on the stack.
+   unsigned NumBytes = CCInfo.getStackSize();
+ 
++  // The note stays on the call until AArch64AsmPrinter writes the section. A
++  // sibling call passes stack arguments too, although NumBytes becomes 0.
++  MDNode *StackArgumentSize = nullptr;
++  if (EmitStackArgumentSizes && Subtarget->isTargetMachO())
++    StackArgumentSize = MDNode::get(
++        *DAG.getContext(), ConstantAsMetadata::get(ConstantInt::get(
++                               Type::getInt32Ty(*DAG.getContext()), NumBytes)));
++
+   if (IsSibCall) {
+     // Since we're not changing the ABI to make this a tail call, the memory
+     // operands are already available in the caller's incoming argument space.
+@@ -9600,6 +9614,8 @@
+ 
+     DAG.addNoMergeSiteInfo(Ret.getNode(), CLI.NoMerge);
+     DAG.addCallSiteInfo(Ret.getNode(), std::move(CSInfo));
++    if (StackArgumentSize)
++      DAG.addPCSections(Ret.getNode(), StackArgumentSize);
+     if (CalledGlobal &&
+         MF.getFunction().getParent()->getModuleFlag("import-call-optimization"))
+       DAG.addCalledGlobal(Ret.getNode(), CalledGlobal, OpFlags);
+@@ -9614,6 +9630,8 @@
+   DAG.addNoMergeSiteInfo(Chain.getNode(), CLI.NoMerge);
+   InGlue = Chain.getValue(1);
+   DAG.addCallSiteInfo(Chain.getNode(), std::move(CSInfo));
++  if (StackArgumentSize)
++    DAG.addPCSections(Chain.getNode(), StackArgumentSize);
+   if (CalledGlobal &&
+       MF.getFunction().getParent()->getModuleFlag("import-call-optimization"))
+     DAG.addCalledGlobal(Chain.getNode(), CalledGlobal, OpFlags);

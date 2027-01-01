@@ -237,6 +237,11 @@ The manifest records `numberConversionErrorsPatchSHA256` for the errors of
 `NumberConversionErrors.patch`. Manifests from earlier releases omit it. If a call mixes integers and
 floating-point numbers, the errors of their compilers can suggest a conversion to `Int`.
 
+The manifest records `stackArgumentSizesPatchSHA256` for the option of `StackArgumentSizes.patch`.
+Manifests from earlier releases omit it. Their compilers reject
+`-aarch64-emit-stack-argument-sizes`. [Sizes of stack arguments](CompilerBridge.md#sizes-of-stack-arguments)
+describes what the option writes.
+
 The native profile records `restrictedSwiftPatchSHA256` and `restrictedLLVMPatchSHA256` with
 `bundledMacroPatchSHA256`. Metadata validation requires the complete group when any member is
 present and checks each digest's syntax. Earlier manifests can omit the group. Native receipts

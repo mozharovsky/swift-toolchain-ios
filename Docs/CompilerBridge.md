@@ -171,6 +171,44 @@ library such as `Optional` have no declaration in the source. For them, the erro
 variable with this type, or of the code that uses it. If the source has no such place, the error has
 no line.
 
+## Sizes of stack arguments
+
+The machine code of a call does not say how many bytes of arguments it passes on the stack. A tool
+that reads the object file can get this number from the compiler. If you pass
+`-Xllvm -aarch64-emit-stack-argument-sizes` to the frontend, the object file has the section
+`__LLVM,__stack_args`. The linker drops the section.
+
+The section starts with its version. All numbers use little-endian byte order.
+
+| Bytes | Contents |
+| --- | --- |
+| 4 | The version of this format, which is 1. |
+| 4 | Zero. |
+
+A record follows for each function that the compiler wrote.
+
+| Bytes | Contents |
+| --- | --- |
+| 8 | The address of the function in the object file. |
+| 4 | The length of the function's code in bytes. |
+| 4 | The number of entries. |
+| 8 for each entry | The distance from the start of the function to the call, and the size of its stack arguments. Each number has 4 bytes. |
+
+The entries have the order of the calls in the function. A size is the exact number of bytes, so it
+may not be a multiple of 8. The arguments start at the stack pointer. A branch out of the function in
+place of a call and a return counts as a call.
+
+Read the section with these rules.
+
+- If a call is inside a record and has no entry, it passes no arguments on the stack.
+- If an entry has the size `0xFFFFFFFF`, the size is unknown. The compiler writes this for a call
+  that it adds late, and for the calls of code that it does not optimize.
+- If a call is outside of all records, its size is unknown. This is true for each call of an object
+  file without the section.
+
+The relocations of the section are local, as those of `__LD,__compact_unwind`. A tool that reads the
+object file does not need them.
+
 ## Deprecation warnings
 
 A library can give an explanation in the message of a deprecation, and your application can show the
